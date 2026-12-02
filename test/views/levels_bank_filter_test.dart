@@ -1,123 +1,44 @@
-import 'package:coding_quest/app_scope.dart';
 import 'package:coding_quest/data/course_repository.dart';
-import 'package:coding_quest/models/course.dart';
-import 'package:coding_quest/models/level.dart';
 import 'package:coding_quest/models/question.dart';
-import 'package:coding_quest/playground/code_runner.dart';
 import 'package:coding_quest/services/app_services.dart';
-import 'package:coding_quest/views/desktop_shell.dart';
 import 'package:coding_quest/views/exercise_view.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../helpers/memory_store.dart';
-
-Question _q(
-  String id, {
-  QType type = QType.choice,
-  String topic = 'basics',
-  String prompt = 'Pick one',
-}) => Question(
-  id: id,
-  type: type,
-  topic: topic,
-  prompt: prompt,
-  promptAr: 'اختر',
-  options: const ['A', 'B'],
-  answer: 0,
-  pairs: const [
-    ['a', 'b'],
-  ],
-  explanation: 'e',
-  explanationAr: 'ش',
-);
-
-Level _level(String id, String title, List<Question> questions) => Level(
-  id: id,
-  title: title,
-  titleAr: title,
-  subtitle: 'sub',
-  subtitleAr: 'sub',
-  intro: 'intro',
-  introAr: 'intro',
-  keyPointsEn: const ['point'],
-  keyPointsAr: const ['نقطة'],
-  questions: questions,
-);
+import '../helpers/app_harness.dart';
 
 const _conceptPrompt = 'Name the concept';
 const _bugPrompt = 'Find the bug in this code.';
 const _memoryPrompt = 'Trace the value in memory';
 const _creationPrompt = 'Order the build steps';
 
-CourseRepository _repository() => CourseRepository.fromData(
-  courses: [
-    Course(
-      id: 'c',
-      name: 'C Foundations',
-      subtitle: 'Track course',
-      subtitleAr: 'دورة',
-      iconKey: 'code',
-      colorHex: '7A5CFF',
-      levels: [
-        _level('c-1', 'Concepts Level', [
-          _q('c-1-1', prompt: _conceptPrompt),
-          _q('c-1-2', prompt: 'Second concept question'),
-        ]),
-        _level('c-2', 'Bug Fix Level', [_q('c-2-1', prompt: _bugPrompt)]),
-        _level('c-3', 'Memory Level', [
-          _q('c-3-1', topic: 'memory', prompt: _memoryPrompt),
-        ]),
-        _level('c-4', 'Creation Level', [
-          _q('c-4-1', type: QType.order, prompt: _creationPrompt),
-        ]),
-      ],
-    ),
-  ],
-);
+CourseRepository _repository() => shortRepository([
+  shortCourse('c', 'C Foundations', [
+    shortLevel('c-1', 'Concepts Level', [
+      shortQuestion('c-1-1', prompt: _conceptPrompt),
+      shortQuestion('c-1-2', prompt: 'Second concept question'),
+    ]),
+    shortLevel('c-2', 'Bug Fix Level', [
+      shortQuestion('c-2-1', prompt: _bugPrompt),
+    ]),
+    shortLevel('c-3', 'Memory Level', [
+      shortQuestion('c-3-1', topic: 'memory', prompt: _memoryPrompt),
+    ]),
+    shortLevel('c-4', 'Creation Level', [
+      shortQuestion('c-4-1', type: QType.order, prompt: _creationPrompt),
+    ]),
+  ]),
+]);
 
 void main() {
   late AppServices services;
 
   setUp(() async {
-    services = await AppServices.create(
-      store: MemoryStore(),
-      repository: _repository(),
-      clock: () => DateTime(2026, 1, 10, 9),
-    );
-    await services.profile.completeOnboarding(
-      name: 'Kamal',
-      experience: '',
-      goal: '',
-      favoriteCourse: 'c',
-      placementScore: -1,
-    );
+    services = await installServices(repository: _repository());
+    await onboard(services);
   });
 
   Future<void> pumpShell(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 1800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      AppScope(
-        services: services,
-        child: MaterialApp(
-          locale: const Locale('en'),
-          supportedLocales: const [Locale('en'), Locale('ar')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          home: DesktopShell(
-            playgroundRunner: CodeRunner(pythonCandidates: [], cCandidates: []),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await pumpApp(tester, services, buildShell());
     await tester.tap(find.text('Learning'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Levels Bank'));

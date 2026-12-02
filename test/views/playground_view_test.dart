@@ -1,56 +1,27 @@
-import 'package:coding_quest/app_scope.dart';
-import 'package:coding_quest/data/course_repository.dart';
-import 'package:coding_quest/playground/code_runner.dart';
 import 'package:coding_quest/services/app_services.dart';
 import 'package:coding_quest/views/desktop_theme.dart';
 import 'package:coding_quest/views/playground_view.dart';
 import 'package:coding_quest/views/algorithm_trace.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../helpers/memory_store.dart';
+import '../helpers/app_harness.dart';
 
 void main() {
   late AppServices services;
 
   setUp(() async {
-    services = await AppServices.create(
-      store: MemoryStore(),
-      repository: CourseRepository.fromData(courses: const []),
-      clock: () => DateTime(2026, 1, 10, 9),
-    );
+    services = await installServices(repository: emptyRepository());
   });
 
-  Future<void> pumpView(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 1800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      AppScope(
-        services: services,
-        child: MaterialApp(
-          locale: const Locale('en'),
-          supportedLocales: const [Locale('en'), Locale('ar')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          home: Theme(
-            data: buildDesktopTheme(),
-            child: Scaffold(
-              body: PlaygroundView(
-                runner: CodeRunner(pythonCandidates: [], cCandidates: []),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
+  Future<void> pumpView(WidgetTester tester) => pumpApp(
+    tester,
+    services,
+    Theme(
+      data: buildDesktopTheme(),
+      child: Scaffold(body: PlaygroundView(runner: noToolchainRunner())),
+    ),
+  );
 
   testWidgets(
     'defaults to the C editor with a single RUN and toolchain status',

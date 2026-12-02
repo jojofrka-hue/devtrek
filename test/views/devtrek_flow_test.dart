@@ -1,125 +1,55 @@
-import 'package:coding_quest/app_scope.dart';
 import 'package:coding_quest/data/course_repository.dart';
-import 'package:coding_quest/models/course.dart';
-import 'package:coding_quest/models/level.dart';
 import 'package:coding_quest/models/question.dart';
-import 'package:coding_quest/playground/code_runner.dart';
 import 'package:coding_quest/services/app_services.dart';
-import 'package:coding_quest/views/desktop_shell.dart';
 import 'package:coding_quest/views/devtrek_onboarding.dart';
 import 'package:coding_quest/views/exercise_view.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../helpers/memory_store.dart';
+import '../helpers/app_harness.dart';
 
-Question _q(String id, QType type) => Question(
-  id: id,
-  type: type,
-  topic: 'basics',
-  prompt: 'Pick one',
-  promptAr: 'اختر',
-  options: const ['A', 'B'],
-  answer: 0,
-  pairs: const [
-    ['a', 'b'],
-  ],
-  explanation: 'e',
-  explanationAr: 'ش',
-);
-
-Level _level(
-  String id,
-  String title,
-  List<Question> questions, {
-  String? titleAr,
-}) => Level(
-  id: id,
-  title: title,
-  titleAr: titleAr ?? title,
-  subtitle: 'sub',
-  subtitleAr: 'sub',
-  intro: 'intro',
-  introAr: 'intro',
-  keyPointsEn: const ['point'],
-  keyPointsAr: const ['نقطة'],
-  questions: questions,
-);
-
-Course _course(String id, String name, List<Level> levels) => Course(
-  id: id,
-  name: name,
-  subtitle: 'Track course',
-  subtitleAr: 'دورة المسار',
-  iconKey: 'code',
-  colorHex: '7A5CFF',
-  levels: levels,
-);
-
-CourseRepository _tracksRepository() => CourseRepository.fromData(
-  courses: [
-    _course('c', 'C Foundations', [
-      _level('c-1', 'Basics of C', [
-        _q('c-1-1', QType.choice),
-        _q('c-1-2', QType.choice),
-        _q('c-1-3', QType.order),
-      ]),
-      _level('c-2', 'Pointers Deep Dive', [_q('c-2-1', QType.match)]),
-      _level('c-3', 'Memory Mastery', [_q('c-3-1', QType.choice)]),
+CourseRepository _tracksRepository() => shortRepository([
+  shortCourse('c', 'C Foundations', [
+    shortLevel('c-1', 'Basics of C', [
+      shortQuestion('c-1-1', type: QType.choice),
+      shortQuestion('c-1-2', type: QType.choice),
+      shortQuestion('c-1-3', type: QType.order),
     ]),
-    _course('python', 'Python Foundations', [
-      _level('python-1', 'Python Basics', [_q('python-1-1', QType.choice)]),
-      _level('python-2', 'Python Loops', [_q('python-2-1', QType.choice)]),
-      _level('python-3', 'Python Functions', [_q('python-3-1', QType.choice)]),
+    shortLevel('c-2', 'Pointers Deep Dive', [
+      shortQuestion('c-2-1', type: QType.match),
     ]),
-  ],
-);
+    shortLevel('c-3', 'Memory Mastery', [
+      shortQuestion('c-3-1', type: QType.choice),
+    ]),
+  ]),
+  shortCourse('python', 'Python Foundations', [
+    shortLevel('python-1', 'Python Basics', [
+      shortQuestion('python-1-1', type: QType.choice),
+    ]),
+    shortLevel('python-2', 'Python Loops', [
+      shortQuestion('python-2-1', type: QType.choice),
+    ]),
+    shortLevel('python-3', 'Python Functions', [
+      shortQuestion('python-3-1', type: QType.choice),
+    ]),
+  ]),
+]);
 
 void main() {
   late AppServices services;
 
   setUp(() async {
-    services = await AppServices.create(
-      store: MemoryStore(),
-      repository: _tracksRepository(),
-      clock: () => DateTime(2026, 1, 10, 9),
-    );
+    services = await installServices(repository: _tracksRepository());
   });
 
   Future<void> pumpAt(
     WidgetTester tester,
     Widget home, {
     Locale locale = const Locale('en'),
-  }) async {
-    tester.view.physicalSize = const Size(1280, 1800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      AppScope(
-        services: services,
-        child: MaterialApp(
-          locale: locale,
-          supportedLocales: const [Locale('en'), Locale('ar')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          home: home,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
+  }) => pumpApp(tester, services, home, locale: locale);
 
-  Future<void> pumpShell(WidgetTester tester) => pumpAt(
-    tester,
-    DesktopShell(
-      playgroundRunner: CodeRunner(pythonCandidates: [], cCandidates: []),
-    ),
-  );
+  Future<void> pumpShell(WidgetTester tester) =>
+      pumpApp(tester, services, buildShell());
 
   Future<void> completeOnboarding(String trackId) async {
     await services.profile.completeOnboarding(
@@ -138,14 +68,8 @@ void main() {
       tester,
       ListenableBuilder(
         listenable: services.profile,
-        builder: (context, _) => services.profile.onboarded
-            ? DesktopShell(
-                playgroundRunner: CodeRunner(
-                  pythonCandidates: [],
-                  cCandidates: [],
-                ),
-              )
-            : const DevTrekOnboarding(),
+        builder: (context, _) =>
+            services.profile.onboarded ? buildShell() : const DevTrekOnboarding(),
       ),
     );
 
@@ -223,27 +147,21 @@ void main() {
         (en: 'Intermediate', ar: 'متوسط'),
         (en: 'Advanced', ar: 'متقدم'),
       ];
-      services = await AppServices.create(
-        store: MemoryStore(),
-        repository: CourseRepository.fromData(
-          courses: [
-            _course('c', 'C Foundations', [
-              for (var i = 0; i < difficulties.length; i++)
-                _level('c-${i + 1}', 'Level ${i + 1}: ${difficulties[i].en}', [
-                  _q('c-${i + 1}-1', QType.choice),
-                ], titleAr: 'المستوى ${i + 1}: ${difficulties[i].ar}'),
-            ]),
-          ],
-        ),
+      services = await installServices(
+        repository: shortRepository([
+          shortCourse('c', 'C Foundations', [
+            for (var i = 0; i < difficulties.length; i++)
+              shortLevel(
+                'c-${i + 1}',
+                'Level ${i + 1}: ${difficulties[i].en}',
+                [shortQuestion('c-${i + 1}-1', type: QType.choice)],
+                titleAr: 'المستوى ${i + 1}: ${difficulties[i].ar}',
+              ),
+          ]),
+        ]),
       );
       await completeOnboarding('c');
-      await pumpAt(
-        tester,
-        DesktopShell(
-          playgroundRunner: CodeRunner(pythonCandidates: [], cCandidates: []),
-        ),
-        locale: locale,
-      );
+      await pumpAt(tester, buildShell(), locale: locale);
       final ar = locale.languageCode == 'ar';
       await tester.tap(find.text(ar ? 'التعلم' : 'Learning'));
       await tester.pumpAndSettle();

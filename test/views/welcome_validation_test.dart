@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:coding_quest/app.dart';
-import 'package:coding_quest/app_scope.dart';
 import 'package:coding_quest/i18n/app_strings.dart';
 import 'package:coding_quest/playground/code_runner.dart';
 import 'package:coding_quest/screens/settings_page.dart';
@@ -13,12 +12,10 @@ import 'package:coding_quest/views/desktop_theme.dart';
 import 'package:coding_quest/views/devtrek_onboarding.dart';
 import 'package:coding_quest/views/home_view.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../helpers/fixtures.dart';
-import '../helpers/memory_store.dart';
+import '../helpers/app_harness.dart';
 
 class FailingStore extends MemoryStore {
   bool fail = true;
@@ -44,6 +41,7 @@ class DelayedStore extends MemoryStore {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
   test('all locales have matching keys and substitution placeholders', () {
     final source = File('lib/i18n/app_strings.dart').readAsStringSync();
     final maps = RegExp(
@@ -73,38 +71,40 @@ void main() {
     }
     expect(maps.length, 3);
   });
+
+  /// A profile only counts as finished once it also carries a real name, which
+  /// is why an empty-but-onboarded store still has to show the welcome screen.
+  bool isReady(AppServices services) =>
+      services.profile.onboarded && services.profile.name.trim().isNotEmpty;
+
+  Widget homeFor(AppServices services) => isReady(services)
+      ? DesktopShell(
+          playgroundRunner: CodeRunner(
+            pythonCandidates: const [],
+            cCandidates: const [],
+          ),
+        )
+      : const DevTrekOnboarding();
+
+  /// The live app tree, rebuilt whenever the profile or settings change.
+  ///
+  /// The [ValueKey] on [MaterialApp] forces a fresh state object when the user
+  /// crosses the onboarded boundary, which is what makes the restore assertions
+  /// below meaningful.
   Widget app(AppServices services, {double scale = 1}) => ListenableBuilder(
     listenable: Listenable.merge([services.profile, services.settings]),
-    builder: (context, _) => AppScope(
-      services: services,
-      child: MaterialApp(
-        key: ValueKey(
-          services.profile.onboarded && services.profile.name.trim().isNotEmpty,
-        ),
-        theme: buildDesktopTheme(),
-        themeMode: ThemeMode.dark,
-        locale: Locale(services.settings.language),
-        supportedLocales: const [Locale('en'), Locale('fr'), Locale('ar')],
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(scale)),
-          child: child!,
-        ),
-        home:
-            services.profile.onboarded &&
-                services.profile.name.trim().isNotEmpty
-            ? DesktopShell(
-                playgroundRunner: CodeRunner(
-                  pythonCandidates: [],
-                  cCandidates: [],
-                ),
-              )
-            : const DevTrekOnboarding(),
+    builder: (context, _) => appRoot(
+      services,
+      homeFor(services),
+      rootKey: ValueKey(isReady(services)),
+      theme: buildDesktopTheme(),
+      locale: Locale(services.settings.language),
+      supportedLocales: threeLocales,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(scale)),
+        child: child!,
       ),
     ),
   );
@@ -136,6 +136,96 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Finder startButton = find.byKey(const ValueKey('onboarding-start'));
+  Finder nameField = find.byKey(const ValueKey('onboarding-name'));
+
+  /// Walks the welcome form in [code] and checks the write reached disk.
+  Future<void> completeOnboarding(
+    WidgetTester tester,
+    AppServices services,
+    SharedPreferences prefs, {
+    required String code,
+    required String name,
+  }) async {
+    expect(find.byType(HomeView), findsNothing);
+    expect(tester.widget<FilledButton>(startButton).onPressed, isNull);
+
+    await tester.enterText(nameField, '   ');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(startButton).onPressed, isNull);
+
+    // The field is padded on purpose: the saved value must be trimmed.
+    await tester.enterText(nameField, '  $name  ');
+    await chooseLanguage(tester, code);
+    final s = AppStrings(code);
+    expect(find.text(s.t('welcomeTitle')), findsOneWidget);
+    expect(
+      Directionality.of(tester.element(nameField)),
+      code == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+    );
+    expect(services.profile.onboarded, isFalse);
+
+    await tap(tester, startButton);
+    expect(services.profile.onboarded, isTrue);
+    expect(services.profile.name, name);
+    expect(services.settings.language, code);
+    expect(prefs.getString('userName'), name);
+    expect(prefs.getString('settings.language') ?? 'en', code);
+    expect(prefs.getBool('onboarded'), isTrue);
+  }
+
+  /// The dashboard chrome [code] must render, minus the controls onboarding is
+  /// supposed to have removed.
+  void expectDashboard(WidgetTester tester, AppStrings s, String name) {
+    expect(find.textContaining(s.t('welcomeName').replaceAll('{name}', name)),
+        findsOneWidget);
+    expect(find.text(s.t('dailyGoal').toUpperCase()), findsOneWidget);
+    expect(find.text(s.t('recentActivity').toUpperCase()), findsOneWidget);
+    expect(find.byIcon(Icons.translate), findsNothing);
+    expect(find.byIcon(Icons.translate_rounded), findsNothing);
+    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+    expect(find.byIcon(Icons.light_mode_outlined), findsNothing);
+    expect(find.byIcon(Icons.dark_mode_outlined), findsNothing);
+    expect(find.byIcon(Icons.brightness_6_outlined), findsNothing);
+    expect(
+      Theme.of(tester.element(find.byType(HomeView))).brightness,
+      Brightness.dark,
+    );
+    expect(tester.takeException(), isNull);
+  }
+
+  /// Rebuilds services straight from disk and expects the dashboard, not the
+  /// welcome screen, to come back.
+  Future<void> expectRestored(
+    WidgetTester tester,
+    SharedPreferences prefs,
+    double scale, {
+    required String code,
+    required String name,
+  }) async {
+    await prefs.reload();
+    final restored = await AppServices.create(
+      store: PrefsStore(prefs),
+      repository: buildRepository(),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(app(restored, scale: scale));
+    await tester.pumpAndSettle();
+    expect(find.byType(DevTrekOnboarding), findsNothing);
+    expect(
+      find.textContaining(
+        AppStrings(code).t('welcomeName').replaceAll('{name}', name),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      Localizations.localeOf(tester.element(find.byType(HomeView)))
+          .languageCode,
+      code,
+    );
+    expect(tester.takeException(), isNull);
+  }
+
   for (final code in ['en', 'fr', 'ar']) {
     for (final width in [360.0, 900.0, 1280.0]) {
       testWidgets('$code onboarding and persisted Dashboard at $width', (
@@ -148,87 +238,16 @@ void main() {
           repository: buildRepository(),
         );
         await pump(tester, app(services, scale: 1.2), width: width);
-        expect(find.byType(HomeView), findsNothing);
-        expect(
-          tester
-              .widget<FilledButton>(
-                find.byKey(const ValueKey('onboarding-start')),
-              )
-              .onPressed,
-          isNull,
-        );
-        await tester.enterText(
-          find.byKey(const ValueKey('onboarding-name')),
-          '   ',
-        );
-        await tester.pump();
-        expect(
-          tester
-              .widget<FilledButton>(
-                find.byKey(const ValueKey('onboarding-start')),
-              )
-              .onPressed,
-          isNull,
-        );
         final name = code == 'ar' ? 'سارة أحمد' : 'Émilie Martin';
-        await tester.enterText(
-          find.byKey(const ValueKey('onboarding-name')),
-          '  $name  ',
+        await completeOnboarding(
+          tester,
+          services,
+          prefs,
+          code: code,
+          name: name,
         );
-        await chooseLanguage(tester, code);
-        final s = AppStrings(code);
-        expect(find.text(s.t('welcomeTitle')), findsOneWidget);
-        expect(
-          Directionality.of(
-            tester.element(find.byKey(const ValueKey('onboarding-name'))),
-          ),
-          code == 'ar' ? TextDirection.rtl : TextDirection.ltr,
-        );
-        expect(services.profile.onboarded, isFalse);
-        await tap(tester, find.byKey(const ValueKey('onboarding-start')));
-        expect(services.profile.onboarded, isTrue);
-        expect(services.profile.name, name);
-        expect(services.settings.language, code);
-        expect(prefs.getString('userName'), name);
-        expect(prefs.getString('settings.language') ?? 'en', code);
-        expect(prefs.getBool('onboarded'), isTrue);
-        expect(
-          find.textContaining(s.t('welcomeName').replaceAll('{name}', name)),
-          findsOneWidget,
-        );
-        expect(find.text(s.t('dailyGoal').toUpperCase()), findsOneWidget);
-        expect(find.text(s.t('recentActivity').toUpperCase()), findsOneWidget);
-        expect(find.byIcon(Icons.translate), findsNothing);
-        expect(find.byIcon(Icons.translate_rounded), findsNothing);
-        expect(find.byType(DropdownButtonFormField<String>), findsNothing);
-        expect(find.byIcon(Icons.light_mode_outlined), findsNothing);
-        expect(find.byIcon(Icons.dark_mode_outlined), findsNothing);
-        expect(find.byIcon(Icons.brightness_6_outlined), findsNothing);
-        expect(
-          Theme.of(tester.element(find.byType(HomeView))).brightness,
-          Brightness.dark,
-        );
-        expect(tester.takeException(), isNull);
-
-        await prefs.reload();
-        final restored = await AppServices.create(
-          store: PrefsStore(prefs),
-          repository: buildRepository(),
-        );
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpWidget(app(restored, scale: 1.2));
-        await tester.pumpAndSettle();
-        expect(find.byType(DevTrekOnboarding), findsNothing);
-        expect(
-          find.textContaining(s.t('welcomeName').replaceAll('{name}', name)),
-          findsOneWidget,
-        );
-        expect(
-          Localizations.localeOf(tester.element(find.byType(HomeView)))
-              .languageCode,
-          code,
-        );
-        expect(tester.takeException(), isNull);
+        expectDashboard(tester, AppStrings(code), name);
+        await expectRestored(tester, prefs, 1.2, code: code, name: name);
       });
     }
   }

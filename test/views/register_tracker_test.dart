@@ -1,50 +1,26 @@
-import 'package:coding_quest/app_scope.dart';
-import 'package:coding_quest/data/course_repository.dart';
 import 'package:coding_quest/services/app_services.dart';
 import 'package:coding_quest/views/desktop_theme.dart';
 import 'package:coding_quest/views/register_tracker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../helpers/memory_store.dart';
+import '../helpers/app_harness.dart';
 
 void main() {
   late AppServices services;
 
   setUp(() async {
-    services = await AppServices.create(
-      store: MemoryStore(),
-      repository: CourseRepository.fromData(courses: const []),
-      clock: () => DateTime(2026, 1, 10, 9),
-    );
+    services = await installServices(repository: emptyRepository());
   });
 
-  Future<void> pumpTracker(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 1800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      AppScope(
-        services: services,
-        child: MaterialApp(
-          locale: const Locale('en'),
-          supportedLocales: const [Locale('en'), Locale('ar')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          home: Theme(
-            data: buildDesktopTheme(),
-            child: const Scaffold(body: RegisterTracker()),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
+  Future<void> pumpTracker(WidgetTester tester) => pumpApp(
+    tester,
+    services,
+    Theme(
+      data: buildDesktopTheme(),
+      child: const Scaffold(body: RegisterTracker()),
+    ),
+  );
 
   testWidgets('renders registers, memory, controls and a ready status', (
     tester,

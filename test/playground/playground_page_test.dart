@@ -1,49 +1,23 @@
-import 'package:coding_quest/app_scope.dart';
-import 'package:coding_quest/playground/code_runner.dart';
 import 'package:coding_quest/playground/playground_page.dart';
 import 'package:coding_quest/services/app_services.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../helpers/fixtures.dart';
-import '../helpers/memory_store.dart';
+import '../helpers/app_harness.dart';
 
 void main() {
   late AppServices services;
 
   setUp(() async {
-    services = await AppServices.create(
-      store: MemoryStore(),
-      repository: buildRepository(),
-      clock: () => DateTime(2026, 1, 10, 9),
-    );
+    services = await installServices();
   });
 
-  Future<void> pumpPage(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1000, 2200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      AppScope(
-        services: services,
-        child: MaterialApp(
-          locale: const Locale('en'),
-          supportedLocales: const [Locale('en'), Locale('ar')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          home: PlaygroundPage(
-            runner: CodeRunner(pythonCandidates: [], cCandidates: []),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
+  Future<void> pumpPage(WidgetTester tester) => pumpApp(
+    tester,
+    services,
+    PlaygroundPage(runner: noToolchainRunner()),
+    size: tallViewport,
+  );
 
   testWidgets('renders language switch and toolchain status', (tester) async {
     await pumpPage(tester);

@@ -1,76 +1,46 @@
-import 'package:coding_quest/app_scope.dart';
-import 'package:coding_quest/playground/code_runner.dart';
 import 'package:coding_quest/screens/achievements_page.dart';
 import 'package:coding_quest/screens/bug_hunt_page.dart';
 import 'package:coding_quest/screens/lesson_page.dart';
 import 'package:coding_quest/screens/review_page.dart';
 import 'package:coding_quest/screens/settings_page.dart';
 import 'package:coding_quest/screens/sort_visualizer_page.dart';
+import 'package:coding_quest/app_scope.dart';
 import 'package:coding_quest/services/app_services.dart';
-import 'package:coding_quest/views/desktop_shell.dart';
 import 'package:coding_quest/views/desktop_theme.dart';
 import 'package:coding_quest/views/devtrek_track.dart';
 import 'package:coding_quest/widgets/question_view.dart';
 import 'package:coding_quest/views/stats_view.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../helpers/fixtures.dart';
-import '../helpers/memory_store.dart';
+import '../helpers/app_harness.dart';
 
 Future<void> _pumpScreen(
   WidgetTester tester,
   AppServices services,
   Widget page, {
   Locale locale = const Locale('en'),
-}) async {
-  tester.view.physicalSize = const Size(1000, 2200);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.resetPhysicalSize);
-  addTearDown(tester.view.resetDevicePixelRatio);
-
-  await tester.pumpWidget(
-    AppScope(
-      services: services,
-      child: MaterialApp(
-        theme: buildDesktopTheme(),
-        themeMode: ThemeMode.dark,
-        locale: locale,
-        supportedLocales: const [Locale('en'), Locale('fr'), Locale('ar')],
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        home: page,
-      ),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
+}) => pumpApp(
+  tester,
+  services,
+  page,
+  size: tallViewport,
+  locale: locale,
+  supportedLocales: threeLocales,
+  theme: buildDesktopTheme(),
+);
 
 void main() {
   late AppServices services;
 
   setUp(() async {
-    services = await AppServices.create(
-      store: MemoryStore(),
-      repository: buildRepository(),
-      clock: () => DateTime(2026, 1, 10, 9),
-    );
+    services = await installServices();
   });
 
   testWidgets('desktop shell renders courses and quick actions', (
     tester,
   ) async {
-    await _pumpScreen(
-      tester,
-      services,
-      DesktopShell(
-        playgroundRunner: CodeRunner(pythonCandidates: [], cCandidates: []),
-      ),
-    );
+    await _pumpScreen(tester, services, buildShell());
 
     expect(find.text('Main Courses'), findsNothing);
     expect(find.text('Your modules'), findsNothing);

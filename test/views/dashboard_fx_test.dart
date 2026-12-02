@@ -1,108 +1,40 @@
-import 'package:coding_quest/app_scope.dart';
-import 'package:coding_quest/data/course_repository.dart';
 import 'package:coding_quest/models/course.dart';
 import 'package:coding_quest/models/level.dart';
-import 'package:coding_quest/models/question.dart';
-import 'package:coding_quest/playground/code_runner.dart';
-import 'package:coding_quest/services/app_services.dart';
-import 'package:coding_quest/views/desktop_shell.dart';
 import 'package:coding_quest/views/desktop_theme.dart';
+import 'package:coding_quest/services/app_services.dart';
 import 'package:coding_quest/views/fx.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../helpers/memory_store.dart';
+import '../helpers/app_harness.dart';
 
-Question _q(String id) => Question(
-  id: id,
-  type: QType.choice,
-  topic: 'basics',
-  prompt: 'Pick one',
-  promptAr: 'اختر',
-  options: const ['A', 'B'],
-  answer: 0,
-  pairs: const [
-    ['a', 'b'],
-  ],
-  explanation: 'e',
-  explanationAr: 'ش',
-);
+Level _level(String id, String title) =>
+    shortLevel(id, title, [shortQuestion('$id-q')]);
 
-Level _level(String id, String title) => Level(
-  id: id,
-  title: title,
-  titleAr: title,
-  subtitle: 'sub',
-  subtitleAr: 'sub',
-  intro: 'intro',
-  introAr: 'intro',
-  keyPointsEn: const ['point'],
-  keyPointsAr: const ['نقطة'],
-  questions: [_q('$id-q')],
-);
-
-Course _course(String id, String name) => Course(
-  id: id,
-  name: name,
-  subtitle: 'Track course',
-  subtitleAr: 'دورة المسار',
-  iconKey: 'code',
-  colorHex: '7A5CFF',
-  levels: [_level('$id-1', '$name Level 1'), _level('$id-2', '$name Level 2')],
-);
+Course _course(String id, String name) => shortCourse(id, name, [
+  _level('$id-1', '$name Level 1'),
+  _level('$id-2', '$name Level 2'),
+]);
 
 void main() {
   late AppServices services;
 
   setUp(() async {
-    services = await AppServices.create(
-      store: MemoryStore(),
-      repository: CourseRepository.fromData(
-        courses: [
-          _course('c', 'C Foundations'),
-          _course('python', 'Python Foundations'),
-          _course('cpp', 'C++'),
-          _course('java', 'Java'),
-          _course('javascript', 'JavaScript'),
-        ],
-      ),
-      clock: () => DateTime(2026, 1, 10, 9),
+    services = await installServices(
+      repository: shortRepository([
+        _course('c', 'C Foundations'),
+        _course('python', 'Python Foundations'),
+        _course('cpp', 'C++'),
+        _course('java', 'Java'),
+        _course('javascript', 'JavaScript'),
+      ]),
     );
-    await services.profile.completeOnboarding(
-      name: 'Kamal',
-      experience: '',
-      goal: '',
-      favoriteCourse: 'c',
-      placementScore: -1,
-    );
+    await onboard(services);
   });
 
-  Future<void> pumpShell(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 1800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      AppScope(
-        services: services,
-        child: MaterialApp(
-          locale: const Locale('en'),
-          supportedLocales: const [Locale('en'), Locale('ar')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          home: DesktopShell(
-            playgroundRunner: CodeRunner(pythonCandidates: [], cCandidates: []),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
+  Future<void> pumpShell(WidgetTester tester) =>
+      pumpApp(tester, services, buildShell());
 
   testWidgets('dashboard shows the daily summary and focused tools', (
     tester,

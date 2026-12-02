@@ -1,5 +1,3 @@
-import 'package:coding_quest/app_scope.dart';
-import 'package:coding_quest/data/course_repository.dart';
 import 'package:coding_quest/machine_structure/machine_lessons.dart';
 import 'package:coding_quest/models/course.dart';
 import 'package:coding_quest/models/level.dart';
@@ -8,48 +6,14 @@ import 'package:coding_quest/services/app_services.dart';
 import 'package:coding_quest/views/challenge_view.dart';
 import 'package:coding_quest/widgets/question_view.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../helpers/memory_store.dart';
+import '../helpers/app_harness.dart';
 
-Question _q(String id, QType type) => Question(
-  id: id,
-  type: type,
-  topic: 'basics',
-  prompt: 'Pick one',
-  promptAr: 'اختر',
-  options: const ['A', 'B'],
-  answer: 0,
-  pairs: const [
-    ['a', 'b'],
-  ],
-  explanation: 'e',
-  explanationAr: 'ش',
-);
+Level _level(List<Question> questions) =>
+    shortLevel('l1', 'Mixed level', questions);
 
-Level _level(List<Question> questions) => Level(
-  id: 'l1',
-  title: 'Mixed level',
-  titleAr: 'مستوى',
-  subtitle: 'sub',
-  subtitleAr: 'sub',
-  intro: 'intro',
-  introAr: 'intro',
-  keyPointsEn: const ['point'],
-  keyPointsAr: const ['نقطة'],
-  questions: questions,
-);
-
-Course _course(Level level) => Course(
-  id: 'c',
-  name: 'C Foundations',
-  subtitle: 'Track course',
-  subtitleAr: 'دورة',
-  iconKey: 'code',
-  colorHex: '7A5CFF',
-  levels: [level],
-);
+Course _course(Level level) => shortCourse('c', 'C Foundations', [level]);
 
 const MachineLesson _lesson = MachineLesson(
   id: 'test_lesson',
@@ -79,48 +43,22 @@ void main() {
   late AppServices services;
 
   setUp(() async {
-    services = await AppServices.create(
-      store: MemoryStore(),
-      repository: CourseRepository.fromData(
-        courses: [
-          _course(_level([_q('q1', QType.choice)])),
-        ],
-      ),
-      clock: () => DateTime(2026, 1, 10, 9),
+    services = await installServices(
+      repository: shortRepository([_course(_level([shortQuestion('q1')]))]),
     );
   });
 
-  Future<void> pump(WidgetTester tester, Widget home) async {
-    tester.view.physicalSize = const Size(1280, 1800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      AppScope(
-        services: services,
-        child: MaterialApp(
-          locale: const Locale('en'),
-          supportedLocales: const [Locale('en'), Locale('ar')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          home: home,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
+  Future<void> pump(WidgetTester tester, Widget home) =>
+      pumpApp(tester, services, home);
 
   testWidgets('course level is split into the three Bloom stages', (
     tester,
   ) async {
     final course = _course(
       _level([
-        _q('q1', QType.choice),
-        _q('q2', QType.match),
-        _q('q3', QType.order),
+        shortQuestion('q1', type: QType.choice),
+        shortQuestion('q2', type: QType.match),
+        shortQuestion('q3', type: QType.order),
       ]),
     );
     await pump(tester, ChallengeView(course: course, levelIndex: 0));
@@ -182,7 +120,7 @@ void main() {
     tester,
   ) async {
     final course = _course(
-      _level(List.generate(6, (index) => _q('q$index', QType.choice))),
+      _level(List.generate(6, (index) => shortQuestion('q$index'))),
     );
     await pump(tester, ChallengeView(course: course, levelIndex: 0));
 
