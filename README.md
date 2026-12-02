@@ -220,7 +220,10 @@ the proxy communicates with Anthropic. AI requires internet access and a key,
 while built-in explanations remain available offline.
 
 1. Copy `server/.env.example` to `server/.env` and configure
-   `ANTHROPIC_API_KEY` there.
+   `ANTHROPIC_API_KEY` there. Optionally set `ALLOWED_ORIGINS` (comma-separated
+   browser origins permitted by CORS). Leaving it unset trusts the local
+   development origins only; with `NODE_ENV=production` the proxy refuses to
+   start until you set it.
 2. Start the proxy in a separate process:
 
    ```powershell
@@ -240,7 +243,9 @@ Never put the key in Flutter source, assets or build arguments. `server/.env`
 is gitignored and must be excluded from exports; only the placeholder
 `server/.env.example` belongs in version control. Avoid the combined app/proxy
 launcher with a configured key because it shares environment variables with the
-app. Keep the unauthenticated development proxy private, not publicly exposed.
+app. The proxy restricts cross-origin browser calls to `ALLOWED_ORIGINS` and
+sends no cookies, but it has no authentication of its own — keep it on localhost
+rather than exposing it publicly. See `server/README.md` for the full policy.
 
 ## Testing
 
@@ -270,3 +275,7 @@ storage rather than the learner's saved profile.
 | `windows/` | Native Flutter Desktop host |
 | `server/`, `scripts/` | Optional AI proxy and local development launchers |
 | `test/` | Unit and widget regression tests |
+
+## License
+
+Distributed under the terms of the MIT License — see [LICENSE](LICENSE).

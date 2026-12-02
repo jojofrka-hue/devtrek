@@ -31,7 +31,12 @@ class ReviewService extends ChangeNotifier {
   int get totalReviews =>
       _cards.values.fold(0, (sum, card) => sum + card.reviews);
 
-  int get dueCount => due().length;
+  int get dueCount {
+    // Counting directly avoids materialising and sorting the due list just to
+    // learn its length, which the home screen reads on every rebuild.
+    final today = _dateOnly(_clock());
+    return _cards.values.where((card) => !card.due.isAfter(today)).length;
+  }
 
   List<ReviewCard> due([DateTime? now]) {
     final today = _dateOnly(now ?? _clock());
@@ -39,6 +44,8 @@ class ReviewService extends ChangeNotifier {
         .where((card) => !card.due.isAfter(today))
         .toList()
       ..sort((a, b) {
+        // Oldest first; the box only breaks ties, so a card that has lapsed
+        // further down the Leitner ladder still surfaces before fresher ones.
         final byDue = a.due.compareTo(b.due);
         return byDue != 0 ? byDue : a.box.compareTo(b.box);
       });
@@ -46,26 +53,34 @@ class ReviewService extends ChangeNotifier {
   }
 
   DateTime? get nextDueDate {
-    if (_cards.isEmpty) return null;
-    final dates = _cards.values.map((card) => card.due).toList()..sort();
-    return dates.first;
+    // A linear minimum is enough here; sorting every due date to read the first
+    // would cost more than the handful of cards this queue ever holds.
+    DateTime? earliest;
+    for (final card in _cards.values) {
+      if (earliest == null || card.due.isBefore(earliest)) earliest = card.due;
+    }
+    return earliest;
   }
 
   Future<void> load() async {
     final raw = _store.getString('review.cards');
     _cards.clear();
-    if (raw != null && raw.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(raw) as List<dynamic>;
-        for (final entry in decoded) {
-          final card = ReviewCard.fromJson(entry as Map<String, dynamic>);
-          if (_repository.questionById(card.questionId) != null) {
-            _cards[card.questionId] = card;
-          }
+    if (raw == null || raw.isEmpty) {
+      notifyListeners();
+      return;
+    }
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      for (final entry in decoded) {
+        final card = ReviewCard.fromJson(entry as Map<String, dynamic>);
+        // Silently drop cards whose question is no longer in the content set:
+        // reviewing a deleted question has nothing to render.
+        if (_repository.questionById(card.questionId) != null) {
+          _cards[card.questionId] = card;
         }
-      } catch (error) {
-        debugPrint('Could not read review cards: $error');
       }
+    } catch (error) {
+      debugPrint('Could not read review cards: $error');
     }
     notifyListeners();
   }
@@ -81,12 +96,11 @@ class ReviewService extends ChangeNotifier {
   /// review queue (or returns to box 1 if it was already there).
   Future<void> enqueueWrongAnswer(String questionId, {String? courseId}) async {
     final existing = _cards[questionId];
-    final today = _dateOnly(_clock());
     _cards[questionId] = ReviewCard(
       questionId: questionId,
-      courseId: courseId ?? existing?.courseId ?? _repository.courseIdOfQuestion(questionId) ?? '',
+      courseId: _courseIdFor(questionId, existing, courseId),
       box: 1,
-      due: today,
+      due: _dateOnly(_clock()),
       reviews: existing?.reviews ?? 0,
       lapses: (existing?.lapses ?? 0) + 1,
     );
@@ -101,13 +115,13 @@ class ReviewService extends ChangeNotifier {
     String? courseId,
   }) async {
     final existing = _cards[questionId];
+    // Box 5 is the ceiling: a card that keeps being answered correctly stays
+    // there on the longest interval instead of drifting out of rotation.
+    final nextBox = correct ? math.min(5, (existing?.box ?? 1) + 1) : 1;
     final today = _dateOnly(_clock());
-    final nextBox = correct
-        ? math.min(5, (existing?.box ?? 1) + 1)
-        : 1;
     final card = ReviewCard(
       questionId: questionId,
-      courseId: courseId ?? existing?.courseId ?? _repository.courseIdOfQuestion(questionId) ?? '',
+      courseId: _courseIdFor(questionId, existing, courseId),
       box: nextBox,
       due: today.add(Duration(days: intervals[nextBox]!)),
       reviews: (existing?.reviews ?? 0) + 1,
@@ -124,6 +138,14 @@ class ReviewService extends ChangeNotifier {
     await _store.remove('review.cards');
     notifyListeners();
   }
+
+  /// Explicit caller wins, then the stored card, then the course content. The
+  /// empty string is a deliberate "uncategorised" marker rather than a miss.
+  String _courseIdFor(String questionId, ReviewCard? existing, String? courseId) =>
+      courseId ??
+      existing?.courseId ??
+      _repository.courseIdOfQuestion(questionId) ??
+      '';
 
   DateTime _dateOnly(DateTime value) =>
       DateTime(value.year, value.month, value.day);

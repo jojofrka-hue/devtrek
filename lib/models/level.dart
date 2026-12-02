@@ -1,5 +1,10 @@
 import 'question.dart';
 
+/// A lesson plus its practice questions, ordered as shown in the level bank.
+///
+/// Every bilingual accessor follows the same rule as the question model:
+/// Arabic is used only when it is actually present, so `titleAr` etc. default to
+/// the English text rather than rendering empty.
 class Level {
   const Level({
     required this.id,

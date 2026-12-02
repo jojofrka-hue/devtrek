@@ -8,6 +8,12 @@ import 'review_service.dart';
 import 'storage_service.dart';
 import 'streak_service.dart';
 
+/// Awards badges from a snapshot of the other services.
+///
+/// Unlocking is one-way: [evaluate] only ever adds ids, so a learner who later
+/// loses a streak or clears progress keeps badges they genuinely earned. The
+/// unlocked set is persisted, which also stops a badge re-firing its celebration
+/// on every app start.
 class AchievementService extends ChangeNotifier {
   AchievementService(this._store, this._repository);
 

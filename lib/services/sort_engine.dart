@@ -23,6 +23,12 @@ class SortFrame {
   final String? note;
 }
 
+/// The full run of one algorithm, recorded up front.
+///
+/// Every frame is precomputed rather than produced lazily: it lets the player
+/// scrub backwards and forwards without re-running the algorithm, and keeps the
+/// comparison/swap totals identical no matter how the learner plays the
+/// animation — which is what makes the operation counts teachable.
 class SortRun {
   const SortRun({
     required this.algorithm,
@@ -40,6 +46,12 @@ class SortRun {
       frames.isEmpty ? const [] : List<int>.of(frames.last.values);
 }
 
+/// Collects frames and operation counters while an algorithm runs.
+///
+/// The algorithms below copy their input, mutate the copy and call `snap` after
+/// each observable event. Nesting depth therefore follows the textbook algorithm
+/// rather than being minimised — flattening it would obscure the loop structure
+/// students are meant to recognise.
 class _Recorder {
   _Recorder(this.algorithm);
 
@@ -217,6 +229,8 @@ SortRun quickSort(List<int> input) {
   return rec.build();
 }
 
+/// One step of a search, mirroring `SortFrame` so the UI replays sorts and
+/// searches through the same machinery.
 class SearchFrame {
   SearchFrame({
     required List<int> values,
@@ -234,6 +248,8 @@ class SearchFrame {
   final String? note;
 }
 
+/// A finished search. `resultIndex` is -1 when the target is absent, and the
+/// final frame is then a `missing` note rather than a highlight.
 class SearchRun {
   const SearchRun({
     required this.algorithm,
@@ -324,6 +340,8 @@ SearchRun binarySearch(List<int> values, int target) {
   );
 }
 
+/// Deterministic sample array. The fixed [seed] is deliberate: visualizer tests
+/// and the classroom demo must see the same input on every run.
 List<int> randomValues(int count, {int seed = 7, int max = 99}) {
   final random = Random(seed);
   return List<int>.generate(count, (_) => 5 + random.nextInt(max - 5));

@@ -2,6 +2,10 @@ import 'package:flutter/foundation.dart';
 
 import 'storage_service.dart';
 
+/// The learner's identity and onboarding state.
+///
+/// [placementScore] uses `-1` as "never placed" rather than `0`, because `0` is
+/// a real (if unlucky) placement result and would skip the placement prompt.
 class ProfileService extends ChangeNotifier {
   ProfileService(this._store);
 
@@ -51,6 +55,10 @@ class ProfileService extends ChangeNotifier {
     await save();
   }
 
+  /// Clears the in-memory profile. With [clearStore] the whole key-value store
+  /// goes too (full reset); without it only these fields are rewritten, which
+  /// is what keeps progress, streaks and review cards alive when a learner just
+  /// re-runs onboarding.
   Future<void> reset({bool clearStore = true}) async {
     onboarded = false;
     name = '';

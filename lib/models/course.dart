@@ -1,5 +1,9 @@
 import 'level.dart';
 
+/// One language/tool track (its levels are nested, not referenced by id).
+///
+/// [iconKey] and [colorHex] are looked up by the visuals layer, so a course can
+/// ship a new accent colour without any Dart change.
 class Course {
   const Course({
     required this.id,

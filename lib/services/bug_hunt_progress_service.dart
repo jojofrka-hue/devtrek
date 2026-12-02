@@ -4,6 +4,11 @@ import '../models/bug_task.dart';
 import 'bug_validation.dart';
 import 'storage_service.dart';
 
+/// Tracks which bug-hunt tasks the learner has solved.
+///
+/// Only task ids are stored, never the submitted source: a fix is graded
+/// deterministically by [validateBugFix], so keeping the code would add storage
+/// growth and privacy surface for no scoring benefit.
 class BugHuntProgressService extends ChangeNotifier {
   BugHuntProgressService(this._store);
 
@@ -25,6 +30,8 @@ class BugHuntProgressService extends ChangeNotifier {
 
   Future<BugValidationResult> submit(BugTask task, String code) async {
     final result = validateBugFix(task, code);
+    // Writing only on a *new* solve keeps repeat attempts free of disk I/O and
+    // stops notifyListeners from rebuilding the list when nothing changed.
     if (result.isSolved && !_solved.contains(task.id)) {
       _solved.add(task.id);
       await _store.setStringList('bugs.solved', _solved.toList());

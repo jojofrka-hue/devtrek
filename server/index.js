@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { buildAllowedOrigins, securityHeaders } from './security.js';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
@@ -7,6 +8,22 @@ const MAX_BODY_BYTES = 16 * 1024;
 const MAX_REQUESTS_PER_MINUTE = 20;
 
 const hits = new Map();
+
+/** Error slugs this proxy is willing to name publicly. */
+const CLIENT_SAFE_ERRORS = new Set([
+  'not-found',
+  'payload-too-large',
+  'invalid-json',
+  'bad-request',
+  'too-many-requests',
+  'missing-api-key',
+  'upstream-error',
+  'empty-response',
+]);
+
+// Throws when NODE_ENV=production leaves ALLOWED_ORIGINS unset, so a
+// misconfigured deployment fails at boot instead of opening the API.
+const allowedOrigins = buildAllowedOrigins();
 
 function rateLimited(ip) {
   const now = Date.now();
@@ -17,13 +34,11 @@ function rateLimited(ip) {
   return timestamps.length > MAX_REQUESTS_PER_MINUTE;
 }
 
-function json(res, status, payload) {
+function json(req, res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
+    ...securityHeaders(req, allowedOrigins),
     'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
     'Content-Length': Buffer.byteLength(body),
   });
   res.end(body);
@@ -134,44 +149,54 @@ async function explain(payload) {
 
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
+    // An untrusted browser Origin gets a 204 with no CORS headers, which the
+    // browser turns into a blocked preflight.
     res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Content-Type',
-      'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+      ...securityHeaders(req, allowedOrigins),
+      Allow: 'POST, GET, OPTIONS',
     });
     res.end();
     return;
   }
 
   if (req.method === 'GET' && req.url === '/health') {
-    json(res, 200, { ok: true, configured: Boolean(ANTHROPIC_API_KEY), model: MODEL });
+    json(req, res, 200, {
+      ok: true,
+      configured: Boolean(ANTHROPIC_API_KEY),
+      model: MODEL,
+    });
     return;
   }
 
   if (req.method !== 'POST' || req.url !== '/explain') {
-    json(res, 404, { ok: false, error: 'not-found' });
+    json(req, res, 404, { ok: false, error: 'not-found' });
     return;
   }
 
   const ip = req.socket.remoteAddress ?? 'unknown';
   if (rateLimited(ip)) {
-    json(res, 429, { ok: false, error: 'too-many-requests' });
+    json(req, res, 429, { ok: false, error: 'too-many-requests' });
     return;
   }
 
   try {
     const payload = await readBody(req);
     const explanation = await explain(payload);
-    json(res, 200, { explanation });
+    json(req, res, 200, { explanation });
   } catch (error) {
     const status = error.status ?? 400;
     if (status >= 500) console.error(error.message);
-    json(res, status, { ok: false, error: error.message });
+    // Only our own named error slugs are echoed. An unexpected throw can carry
+    // internal detail (fetch messages, upstream text) that has no business
+    // reaching a browser, so it collapses to a generic code.
+    const safe = CLIENT_SAFE_ERRORS.has(error.message) ? error.message : 'request-failed';
+    json(req, res, status, { ok: false, error: safe });
   }
 });
 
 server.listen(PORT, () => {
-  console.log(`Coding Quest AI proxy listening on http://localhost:${PORT}`);
+  console.log(`DevTrek AI proxy listening on http://localhost:${PORT}`);
+  console.log(`Trusted browser origins: ${[...allowedOrigins].join(', ')}`);
   if (!ANTHROPIC_API_KEY) {
     console.warn('ANTHROPIC_API_KEY is not set — /explain will return 500.');
   }

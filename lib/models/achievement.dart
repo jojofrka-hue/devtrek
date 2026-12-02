@@ -1,3 +1,6 @@
+/// Display metadata for one badge. Whether it is earned lives in
+/// `achievements_catalog` (`AchievementDef.isMet`), so the same badge can be
+/// renamed or reworded without touching award logic.
 class Achievement {
   const Achievement({
     required this.id,
@@ -19,6 +22,9 @@ class Achievement {
   String descriptionFor(bool arabic) => arabic ? descriptionAr : descriptionEn;
 }
 
+/// Immutable attempt tally. `record` returns a replacement instead of mutating
+/// so `ProgressService` can swap the whole topic map and keep any previously
+/// handed-out snapshot (used by analytics widgets) consistent.
 class TopicStat {
   const TopicStat({this.attempts = 0, this.correct = 0});
 

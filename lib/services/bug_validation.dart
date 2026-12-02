@@ -1,5 +1,8 @@
 import '../models/bug_task.dart';
 
+/// Outcome of checking a bug-hunt answer: whether it passed and, if not, the
+/// machine-readable reasons. [problems] doubles as the test seam — content
+/// integrity tests assert an unsolved answer names the pattern it broke.
 class BugValidationResult {
   const BugValidationResult({required this.isSolved, required this.problems});
 

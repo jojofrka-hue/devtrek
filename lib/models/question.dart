@@ -1,6 +1,13 @@
+/// How a question is answered, which decides the widget used to render it and
+/// how [Question.answer] is interpreted (an option index for `choice`, the
+/// expected first item for `order`, unused for `match`).
 enum QType { choice, order, match }
 
 /// A single quiz activity. Immutable: content is loaded from JSON once.
+///
+/// The `...For(bool arabic)` accessors fall back to English whenever the Arabic
+/// field is empty, so partially translated content still renders instead of
+/// showing a blank string.
 class Question {
   const Question({
     required this.id,
@@ -30,6 +37,8 @@ class Question {
 
   factory Question.fromJson(Map<String, dynamic> json) {
     final rawType = json['type'] as String?;
+    // Unknown or missing types degrade to `choice` rather than throwing: one
+    // mistyped field in a JSON asset must not take the whole course down at load.
     final type = switch (rawType) {
       'order' => QType.order,
       'match' => QType.match,

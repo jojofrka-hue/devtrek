@@ -59,6 +59,11 @@ if ($node) {
     if (-not $dart) {
         throw 'Neither Node.js nor Dart was found. Install Node.js or add the Flutter SDK bin folder to PATH.'
     }
+    # The Node proxy is the maintained implementation. Warn early with a clear
+    # message instead of letting the VM fail on a missing script below.
+    if (-not (Test-Path (Join-Path $serverDir 'proxy_dart.dart'))) {
+        throw 'No Node.js found and server/proxy_dart.dart does not exist, so the AI proxy cannot start. Install Node.js 18+ to run server/index.js. Explanations still work offline via the built-in lesson text.'
+    }
     # `dart` on PATH is flutter\bin\dart.bat, whose cmd wrapper exits right
     # after spawning the real VM. Use the SDK executable so the recorded pid is
     # the process that actually listens on the port.
