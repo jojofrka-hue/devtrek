@@ -1,10 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
+import '../i18n/app_strings.dart';
 import 'desktop_theme.dart';
 import 'devtrek_track.dart';
 import 'fx.dart';
 
+/// Brand green used by the logo, its glow and the call-to-action, so the three
+/// always read as one accent.
+const Color _brandGreen = Color(0xFF58CC02);
+
+/// First-run screen: name, interface language and the main track.
+///
+/// Language is applied through [Localizations.override] before saving, so the
+/// preview matches what the user picks without a restart.
 class DevTrekOnboarding extends StatefulWidget {
   const DevTrekOnboarding({super.key});
 
@@ -38,6 +47,9 @@ class _DevTrekOnboardingState extends State<DevTrekOnboarding> {
     super.dispose();
   }
 
+  /// A failed save is rolled back instead of left half-applied: the shell
+  /// renders straight from the persisted profile, so a stale `onboarded` flag
+  /// would drop the user into an empty dashboard they cannot return from.
   Future<void> _start() async {
     final name = _name.text.trim();
     if (name.isEmpty || _starting) return;
@@ -90,61 +102,7 @@ class _DevTrekOnboardingState extends State<DevTrekOnboarding> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 76,
-                        height: 76,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF58CC02),
-                          borderRadius: BorderRadius.circular(22),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF58CC02)
-                                  .withValues(alpha: 0.35),
-                              blurRadius: 26,
-                              offset: const Offset(0, 10),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.rocket_launch_rounded,
-                          color: Colors.white,
-                          size: 40,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    const Center(
-                      child: Text(
-                        devTrekBrand,
-                        style: TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      s.t('welcomeTitle'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Center(
-                      child: Text(
-                        s.t('welcomeIntro'),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 14,
-                          height: 1.5,
-                          color: palette.subtle,
-                        ),
-                      ),
-                    ),
+                    _BrandHero(s: s, subtle: palette.subtle),
                     const SizedBox(height: 30),
                     TextField(
                       key: const ValueKey('onboarding-name'),
@@ -176,6 +134,8 @@ class _DevTrekOnboardingState extends State<DevTrekOnboarding> {
                         DropdownMenuItem(value: 'fr', child: Text('Français')),
                         DropdownMenuItem(value: 'ar', child: Text('العربية')),
                       ],
+                      // Locking the pickers while saving keeps the persisted
+                      // track and language consistent with what was validated.
                       onChanged: _starting
                           ? null
                           : (value) {
@@ -219,44 +179,12 @@ class _DevTrekOnboardingState extends State<DevTrekOnboarding> {
                       ),
                     ],
                     const SizedBox(height: 16),
-                    HoverScale(
-                      hoverScale: 1.01,
-                      glow: canStart ? const Color(0xFF58CC02) : null,
-                      radius: 16,
-                      child: FilledButton.icon(
-                        key: const ValueKey('onboarding-start'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF58CC02),
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size.fromHeight(54),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        onPressed: canStart ? _start : null,
-                        icon: _starting
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : Icon(
-                                s.isArabic
-                                    ? Icons.arrow_back_rounded
-                                    : Icons.arrow_forward_rounded,
-                                size: 20,
-                              ),
-                        label: Text(
-                          s.t(_starting ? 'saving' : 'startJourney'),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
+                    _StartButton(
+                      label: s.t(_starting ? 'saving' : 'startJourney'),
+                      canStart: canStart,
+                      starting: _starting,
+                      backwards: s.isArabic,
+                      onPressed: _start,
                     ),
                   ],
                 ),
@@ -267,6 +195,120 @@ class _DevTrekOnboardingState extends State<DevTrekOnboarding> {
       ),
     );
   }
+}
+
+/// Logo, wordmark and the two welcome lines.
+class _BrandHero extends StatelessWidget {
+  const _BrandHero({required this.s, required this.subtle});
+
+  final AppStrings s;
+  final Color subtle;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Center(
+        child: Container(
+          width: 76,
+          height: 76,
+          decoration: BoxDecoration(
+            color: _brandGreen,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: [
+              BoxShadow(
+                color: _brandGreen.withValues(alpha: 0.35),
+                blurRadius: 26,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: const Icon(
+            Icons.rocket_launch_rounded,
+            color: Colors.white,
+            size: 40,
+          ),
+        ),
+      ),
+      const SizedBox(height: 18),
+      const Center(
+        child: Text(
+          devTrekBrand,
+          style: TextStyle(
+            fontSize: 34,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 0.5,
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Text(
+        s.t('welcomeTitle'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 8),
+      Center(
+        child: Text(
+          s.t('welcomeIntro'),
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 14, height: 1.5, color: subtle),
+        ),
+      ),
+    ],
+  );
+}
+
+/// The single call-to-action; its icon flips so it points along the reading
+/// direction in Arabic.
+class _StartButton extends StatelessWidget {
+  const _StartButton({
+    required this.label,
+    required this.canStart,
+    required this.starting,
+    required this.backwards,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool canStart;
+  final bool starting;
+  final bool backwards;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => HoverScale(
+    hoverScale: 1.01,
+    glow: canStart ? _brandGreen : null,
+    radius: 16,
+    child: FilledButton.icon(
+      key: const ValueKey('onboarding-start'),
+      style: FilledButton.styleFrom(
+        backgroundColor: _brandGreen,
+        foregroundColor: Colors.white,
+        minimumSize: const Size.fromHeight(54),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      onPressed: canStart ? onPressed : null,
+      icon: starting
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(
+              backwards
+                  ? Icons.arrow_back_rounded
+                  : Icons.arrow_forward_rounded,
+              size: 20,
+            ),
+      label: Text(
+        label,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+      ),
+    ),
+  );
 }
 
 class _TrackOption extends StatelessWidget {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
+import '../i18n/app_strings.dart';
 import '../machine_structure/machine_lessons.dart';
 import '../models/question.dart';
 import '../theme/app_theme.dart';
@@ -54,6 +55,9 @@ class _ExerciseViewState extends State<ExerciseView> {
         : _selected != null;
   }
 
+  /// Only wrong answers enter the review queue — Leitner exists to resurface
+  /// what was missed. Machine quiz items share one synthetic topic because they
+  /// live outside the course question bank.
   void _check() {
     if (_checked || !_canCheck) return;
     final services = context.services;
@@ -177,22 +181,7 @@ class _ExerciseViewState extends State<ExerciseView> {
 
   Widget _quizOption(MachineQuiz quiz, List<String> options, int index) {
     final palette = desktopPalette(context);
-    final selected = _selected == index;
-    var border = palette.cardBorder;
-    var fill = palette.card;
-    if (selected) {
-      border = blue;
-      fill = Color.alphaBlend(blue.withValues(alpha: 0.15), palette.card);
-    }
-    if (_checked) {
-      if (index == quiz.correctIndex) {
-        border = green;
-        fill = Color.alphaBlend(green.withValues(alpha: 0.15), palette.card);
-      } else if (selected) {
-        border = red;
-        fill = Color.alphaBlend(red.withValues(alpha: 0.15), palette.card);
-      }
-    }
+    final state = _optionState(palette, quiz, index);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: InkWell(
@@ -202,9 +191,9 @@ class _ExerciseViewState extends State<ExerciseView> {
           width: double.infinity,
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            color: fill,
+            color: state.fill,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: border, width: 2),
+            border: Border.all(color: state.border, width: 2),
           ),
           child: Text(
             options[index],
@@ -215,15 +204,31 @@ class _ExerciseViewState extends State<ExerciseView> {
     );
   }
 
+  /// After checking, the correct option outranks the user's pick: a wrong choice
+  /// shows red only because it is not the green one.
+  ({Color border, Color fill}) _optionState(
+    DesktopPalette palette,
+    MachineQuiz quiz,
+    int index,
+  ) {
+    final selected = _selected == index;
+    if (_checked) {
+      if (index == quiz.correctIndex) {
+        return (border: green, fill: _tint(palette, green));
+      }
+      if (selected) return (border: red, fill: _tint(palette, red));
+    }
+    if (selected) return (border: blue, fill: _tint(palette, blue));
+    return (border: palette.cardBorder, fill: palette.card);
+  }
+
+  static Color _tint(DesktopPalette palette, Color color) =>
+      Color.alphaBlend(color.withValues(alpha: 0.15), palette.card);
+
   Widget _bottomBar(bool ar) {
     final s = context.s;
     final palette = desktopPalette(context);
     final color = _checked && !_correct ? red : green;
-    final label = !_checked
-        ? s.t('check')
-        : _correct
-        ? s.t('finish')
-        : s.t('practiceAgain');
     final explanation = _isQuestion
         ? widget.question!.explanationFor(ar)
         : widget.quiz!.explanation(ar);
@@ -239,95 +244,115 @@ class _ExerciseViewState extends State<ExerciseView> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_checked) ...[
-            Text(
-              _correct ? s.t('correctExclaim') : s.t('correctAnswerLabel'),
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-                color: _correct ? green : red,
-              ),
-            ),
-            if (!_correct) ...[
-              const SizedBox(height: 4),
-              Text(
-                _isQuestion
-                    ? widget.question!.correctAnswerText()
-                    : widget.quiz!.options(ar)[widget.quiz!.correctIndex],
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: red,
-                  fontFamily: 'monospace',
-                  height: 1.4,
-                ),
-              ),
-            ],
-            if (explanation.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: palette.sidebar,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: palette.cardBorder),
-                ),
-                child: Text(
-                  explanation,
-                  style: const TextStyle(fontSize: 13.5, height: 1.5),
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-          ],
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 52,
-                  child: HoverScale(
-                    hoverScale: 1.01,
-                    glow: _canCheck ? color : null,
-                    radius: 15,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: color,
-                        disabledBackgroundColor: palette.track,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
-                      onPressed: !_canCheck
-                          ? null
-                          : !_checked
-                          ? _check
-                          : _correct
-                          ? () => Navigator.pop(context)
-                          : _retry,
-                      child: Text(
-                        label,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (_checked && !_correct) ...[
-                const SizedBox(width: 10),
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(s.t('back')),
-                ),
-              ],
-            ],
-          ),
+          if (_checked) ..._resultPanel(s, ar, palette, explanation),
+          _actionRow(s, palette, color),
         ],
       ),
     );
+  }
+
+  /// Verdict, the answer that was missed, then why — the order a student reads
+  /// them in. The block is returned as a list so the texts stay direct children
+  /// of the outer column and keep wrapping the same way.
+  List<Widget> _resultPanel(
+    AppStrings s,
+    bool ar,
+    DesktopPalette palette,
+    String explanation,
+  ) => [
+    Text(
+      _correct ? s.t('correctExclaim') : s.t('correctAnswerLabel'),
+      style: TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.bold,
+        color: _correct ? green : red,
+      ),
+    ),
+    if (!_correct) ...[
+      const SizedBox(height: 4),
+      Text(
+        _correctAnswerText(ar),
+        style: const TextStyle(
+          fontSize: 14,
+          color: red,
+          fontFamily: 'monospace',
+          height: 1.4,
+        ),
+      ),
+    ],
+    if (explanation.isNotEmpty) ...[
+      const SizedBox(height: 8),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: palette.sidebar,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: palette.cardBorder),
+        ),
+        child: Text(
+          explanation,
+          style: const TextStyle(fontSize: 13.5, height: 1.5),
+        ),
+      ),
+    ],
+    const SizedBox(height: 12),
+  ];
+
+  String _correctAnswerText(bool ar) => _isQuestion
+      ? widget.question!.correctAnswerText()
+      : widget.quiz!.options(ar)[widget.quiz!.correctIndex];
+
+  Widget _actionRow(AppStrings s, DesktopPalette palette, Color color) => Row(
+    children: [
+      Expanded(
+        child: SizedBox(
+          height: 52,
+          child: HoverScale(
+            hoverScale: 1.01,
+            glow: _canCheck ? color : null,
+            radius: 15,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: color,
+                disabledBackgroundColor: palette.track,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(15),
+                ),
+              ),
+              onPressed: _primaryAction,
+              child: Text(
+                _actionLabel(s),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      if (_checked && !_correct) ...[
+        const SizedBox(width: 10),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(s.t('back')),
+        ),
+      ],
+    ],
+  );
+
+  /// One button with three jobs: check, then finish or try again.
+  VoidCallback? get _primaryAction {
+    if (!_canCheck) return null;
+    if (!_checked) return _check;
+    return _correct ? () => Navigator.pop(context) : _retry;
+  }
+
+  String _actionLabel(AppStrings s) {
+    if (!_checked) return s.t('check');
+    return _correct ? s.t('finish') : s.t('practiceAgain');
   }
 }
 
