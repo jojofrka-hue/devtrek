@@ -12,6 +12,51 @@ import 'algorithm_trace.dart';
 
 enum _PlayMode { c, python, trace }
 
+/// The three playground modes, in display order.
+///
+/// Kept as a table because the only differences between the tiles are their
+/// icon, accent colour, label and tooltip.
+const List<
+  ({
+    _PlayMode mode,
+    IconData icon,
+    Color color,
+    String labelAr,
+    String labelEn,
+    String tipAr,
+    String tipEn,
+  })
+>
+_modes = [
+  (
+    mode: _PlayMode.c,
+    icon: Icons.code_rounded,
+    color: purple,
+    labelAr: 'C',
+    labelEn: 'C',
+    tipAr: 'كتابة برامج C وترجمتها وتشغيلها محلياً',
+    tipEn: 'Write, compile and run C programs locally',
+  ),
+  (
+    mode: _PlayMode.python,
+    icon: Icons.terminal_rounded,
+    color: Color(0xFFFFC800),
+    labelAr: 'Python',
+    labelEn: 'Python',
+    tipAr: 'كتابة برامج Python وتشغيلها محلياً',
+    tipEn: 'Write and run Python programs locally',
+  ),
+  (
+    mode: _PlayMode.trace,
+    icon: Icons.account_tree_rounded,
+    color: blue,
+    labelAr: 'تتبّع الخوارزميات',
+    labelEn: 'Algorithm Trace',
+    tipAr: 'تتبّع خوارزميات C الجاهزة خطوة بخطوة',
+    tipEn: 'Trace preset C algorithms one statement at a time',
+  ),
+];
+
 class PlaygroundView extends StatefulWidget {
   const PlaygroundView({super.key, this.runner});
 
@@ -121,64 +166,9 @@ class _PlaygroundViewState extends State<PlaygroundView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.terminal_rounded, color: green, size: 24),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  s.t('playgroundTitle'),
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          _titleRow(s),
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              Tooltip(
-                message: s.isArabic
-                    ? 'كتابة برامج C وترجمتها وتشغيلها محلياً'
-                    : 'Write, compile and run C programs locally',
-                child: _ModeButton(
-                  icon: Icons.code_rounded,
-                  label: 'C',
-                  color: purple,
-                  selected: _mode == _PlayMode.c,
-                  onTap: () => _switchMode(_PlayMode.c),
-                ),
-              ),
-              Tooltip(
-                message: s.isArabic
-                    ? 'كتابة برامج Python وتشغيلها محلياً'
-                    : 'Write and run Python programs locally',
-                child: _ModeButton(
-                  icon: Icons.terminal_rounded,
-                  label: 'Python',
-                  color: const Color(0xFFFFC800),
-                  selected: _mode == _PlayMode.python,
-                  onTap: () => _switchMode(_PlayMode.python),
-                ),
-              ),
-              Tooltip(
-                message: s.isArabic
-                    ? 'تتبّع خوارزميات C الجاهزة خطوة بخطوة'
-                    : 'Trace preset C algorithms one statement at a time',
-                child: _ModeButton(
-                  icon: Icons.account_tree_rounded,
-                  label: s.isArabic ? 'تتبّع الخوارزميات' : 'Algorithm Trace',
-                  color: blue,
-                  selected: _mode == _PlayMode.trace,
-                  onTap: () => _switchMode(_PlayMode.trace),
-                ),
-              ),
-            ],
-          ),
+          _modeSwitch(s),
           const SizedBox(height: 14),
           if (_mode != _PlayMode.trace) ...[
             _toolchainBanner(s, palette),
@@ -194,20 +184,64 @@ class _PlaygroundViewState extends State<PlaygroundView> {
     );
   }
 
+  Widget _titleRow(AppStrings s) {
+    return Row(
+      children: [
+        Icon(Icons.terminal_rounded, color: green, size: 24),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            s.t('playgroundTitle'),
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _modeSwitch(AppStrings s) {
+    final arabic = s.isArabic;
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        for (final entry in _modes)
+          Tooltip(
+            message: arabic ? entry.tipAr : entry.tipEn,
+            child: _ModeButton(
+              icon: entry.icon,
+              label: arabic ? entry.labelAr : entry.labelEn,
+              color: entry.color,
+              selected: _mode == entry.mode,
+              onTap: () => _switchMode(entry.mode),
+            ),
+          ),
+      ],
+    );
+  }
+
+  static const double _stackBreakpoint = 700;
+  static const double _editorHeight = 520;
+  static const double _outputHeight = 280;
+
+  /// Editor beside the output while there is room, stacked under it when not.
   Widget _codeWorkspace(AppStrings s, DesktopPalette palette) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 700) {
+        if (constraints.maxWidth < _stackBreakpoint) {
           return SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SizedBox(
-                  height: 520 * MediaQuery.textScalerOf(context).scale(1),
-                  child: _editorPane(s, palette),
+                  // The stacked editor has no natural height, so it is sized
+                  // from the font scale to keep the same lines visible.
+                  height:
+                      _editorHeight * MediaQuery.textScalerOf(context).scale(1),
+                  child: _editorPane(s),
                 ),
                 const SizedBox(height: 16),
-                SizedBox(height: 280, child: _outputPane(s, palette)),
+                SizedBox(height: _outputHeight, child: _outputPane(s, palette)),
               ],
             ),
           );
@@ -215,7 +249,7 @@ class _PlaygroundViewState extends State<PlaygroundView> {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(flex: 5, child: _editorPane(s, palette)),
+            Expanded(flex: 5, child: _editorPane(s)),
             const SizedBox(width: 16),
             Expanded(flex: 6, child: _outputPane(s, palette)),
           ],
@@ -224,114 +258,129 @@ class _PlaygroundViewState extends State<PlaygroundView> {
     );
   }
 
-  Widget _editorPane(AppStrings s, DesktopPalette palette) {
-    final samples = playgroundSamples[_language]!;
+  Widget _editorPane(AppStrings s) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: DropdownButtonFormField<int>(
-                key: ValueKey('samples-$_language'),
-                initialValue: _sampleIndex,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: s.t('playgroundSamples'),
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: [
-                  for (var i = 0; i < samples.length; i++)
-                    DropdownMenuItem(
-                      value: i,
-                      child: Text(samples[i].title(s.isArabic)),
-                    ),
-                ],
-                onChanged: (index) {
-                  if (index != null) _loadSample(index);
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            IconButton(
-              tooltip: s.t('resetCode'),
-              onPressed: () => _loadSample(_sampleIndex),
-              icon: const Icon(Icons.restart_alt_rounded),
-            ),
-          ],
-        ),
+        _samplePicker(s),
         const SizedBox(height: 12),
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E1E2E),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: TextField(
-                controller: _code[_language],
-                maxLines: null,
-                expands: true,
-                textAlignVertical: TextAlignVertical.top,
-                cursorColor: green,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontFamily: 'monospace',
-                  fontSize: 14,
-                  height: 1.5,
-                ),
-                decoration: InputDecoration.collapsed(
-                  hintText: _language == PlayLanguage.c
-                      ? '#include <stdio.h>'
-                      : 'print("...")',
-                  hintStyle: const TextStyle(color: Colors.white38),
-                ),
-              ),
-            ),
-          ),
-        ),
+        Expanded(child: _codeField()),
         const SizedBox(height: 12),
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: TextField(
-            controller: _stdin,
-            maxLines: 2,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-            decoration: InputDecoration(
-              labelText: s.t('playgroundStdin'),
-              border: const OutlineInputBorder(),
-              isDense: true,
-            ),
-          ),
-        ),
+        _stdinField(s),
         const SizedBox(height: 12),
-        HoverScale(
-          hoverScale: 1.01,
-          glow: _running ? null : green,
-          radius: 16,
-          child: Tooltip(
-            message: _language == PlayLanguage.c
-                ? (s.isArabic
-                      ? 'ترجمة كود C وتشغيله محلياً باستخدام الإدخال المحدد'
-                      : 'Compile and run C locally with the supplied input')
-                : (s.isArabic
-                      ? 'تشغيل Python محلياً باستخدام الإدخال المحدد'
-                      : 'Run Python locally with the supplied input'),
-            child: BigButton(
-              label: s.t('run'),
-              icon: Icons.play_arrow_rounded,
-              onPressed: _running ? null : _run,
-            ),
-          ),
-        ),
+        _runButton(s),
         if (_running) ...[
           const SizedBox(height: 10),
           const LinearProgressIndicator(minHeight: 3),
         ],
       ],
+    );
+  }
+
+  Widget _samplePicker(AppStrings s) {
+    final samples = playgroundSamples[_language]!;
+    return Row(
+      children: [
+        Expanded(
+          child: DropdownButtonFormField<int>(
+            key: ValueKey('samples-$_language'),
+            initialValue: _sampleIndex,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: s.t('playgroundSamples'),
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+            items: [
+              for (var i = 0; i < samples.length; i++)
+                DropdownMenuItem(
+                  value: i,
+                  child: Text(samples[i].title(s.isArabic)),
+                ),
+            ],
+            onChanged: (index) {
+              if (index != null) _loadSample(index);
+            },
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          tooltip: s.t('resetCode'),
+          onPressed: () => _loadSample(_sampleIndex),
+          icon: const Icon(Icons.restart_alt_rounded),
+        ),
+      ],
+    );
+  }
+
+  Widget _codeField() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E1E2E),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: TextField(
+          controller: _code[_language],
+          maxLines: null,
+          expands: true,
+          textAlignVertical: TextAlignVertical.top,
+          cursorColor: green,
+          style: const TextStyle(
+            color: Colors.white,
+            fontFamily: 'monospace',
+            fontSize: 14,
+            height: 1.5,
+          ),
+          decoration: InputDecoration.collapsed(
+            hintText: _language == PlayLanguage.c
+                ? '#include <stdio.h>'
+                : 'print("...")',
+            hintStyle: const TextStyle(color: Colors.white38),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _stdinField(AppStrings s) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: TextField(
+        controller: _stdin,
+        maxLines: 2,
+        style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+        decoration: InputDecoration(
+          labelText: s.t('playgroundStdin'),
+          border: const OutlineInputBorder(),
+          isDense: true,
+        ),
+      ),
+    );
+  }
+
+  Widget _runButton(AppStrings s) {
+    final isC = _language == PlayLanguage.c;
+    return HoverScale(
+      hoverScale: 1.01,
+      glow: _running ? null : green,
+      radius: 16,
+      child: Tooltip(
+        message: isC
+            ? (s.isArabic
+                  ? 'ترجمة كود C وتشغيله محلياً باستخدام الإدخال المحدد'
+                  : 'Compile and run C locally with the supplied input')
+            : (s.isArabic
+                  ? 'تشغيل Python محلياً باستخدام الإدخال المحدد'
+                  : 'Run Python locally with the supplied input'),
+        child: BigButton(
+          label: s.t('run'),
+          icon: Icons.play_arrow_rounded,
+          onPressed: _running ? null : _run,
+        ),
+      ),
     );
   }
 
@@ -385,80 +434,97 @@ class _PlaygroundViewState extends State<PlaygroundView> {
     AppStrings s,
     DesktopPalette palette,
   ) {
-    final failure = _failureText(outcome, s);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      children: [_statRow(outcome, s), ..._outcomeDetails(outcome, s, palette)],
+    );
+  }
+
+  Widget _statRow(RunOutcome outcome, AppStrings s) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            StatPill(
-              icon: Icons.logout_rounded,
-              text: '${s.t('playgroundExit')}: ${outcome.exitCode ?? '-'}',
-              color: outcome.ok ? green : red,
-            ),
-            StatPill(
-              icon: Icons.timer_outlined,
-              text: '${outcome.elapsed.inMilliseconds} ms',
-              color: blue,
-            ),
-          ],
+        StatPill(
+          icon: Icons.logout_rounded,
+          text: '${s.t('playgroundExit')}: ${outcome.exitCode ?? '-'}',
+          color: outcome.ok ? green : red,
         ),
-        if (outcome.timedOut) ...[
-          const SizedBox(height: 10),
-          _notice(s.t('playgroundTimeout'), red),
-        ],
-        if (failure != null) ...[
-          const SizedBox(height: 10),
-          _notice(failure, red),
-        ],
-        if (outcome.compileLog.trim().isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Text(
-            s.t('playgroundCompileError'),
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 6),
-          codeBox(outcome.compileLog, fontSize: 13),
-        ],
-        if (outcome.stdout.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          codeBox(outcome.stdout, fontSize: 14),
-        ],
-        if (outcome.stderr.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          const Text(
-            'stderr',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontFamily: 'monospace',
-            ),
-          ),
-          const SizedBox(height: 6),
-          codeBox(outcome.stderr, fontSize: 13),
-        ],
-        if (outcome.stdout.isEmpty &&
-            outcome.stderr.isEmpty &&
-            outcome.compileLog.isEmpty &&
-            outcome.failure == null &&
-            !outcome.timedOut) ...[
-          const SizedBox(height: 10),
-          Text(
-            s.t('playgroundNoOutput'),
-            style: TextStyle(color: palette.subtle),
-          ),
-        ],
-        if (outcome.truncated) ...[
-          const SizedBox(height: 8),
-          Text(
-            s.t('playgroundTruncated'),
-            style: TextStyle(color: palette.subtle, fontSize: 12),
-          ),
-        ],
+        StatPill(
+          icon: Icons.timer_outlined,
+          text: '${outcome.elapsed.inMilliseconds} ms',
+          color: blue,
+        ),
       ],
     );
   }
+
+  /// The blocks a run can report, ordered so blockers come before the program's
+  /// own streams: a learner who never got a binary should see why first, not an
+  /// empty stdout.
+  List<Widget> _outcomeDetails(
+    RunOutcome outcome,
+    AppStrings s,
+    DesktopPalette palette,
+  ) {
+    final failure = _failureText(outcome, s);
+    return [
+      if (outcome.timedOut) ..._noticeBlock(s.t('playgroundTimeout'), red),
+      if (failure != null) ..._noticeBlock(failure, red),
+      if (outcome.compileLog.trim().isNotEmpty) ...[
+        const SizedBox(height: 10),
+        Text(
+          s.t('playgroundCompileError'),
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 6),
+        codeBox(outcome.compileLog, fontSize: 13),
+      ],
+      if (outcome.stdout.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        codeBox(outcome.stdout, fontSize: 14),
+      ],
+      if (outcome.stderr.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        const Text(
+          'stderr',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontFamily: 'monospace',
+          ),
+        ),
+        const SizedBox(height: 6),
+        codeBox(outcome.stderr, fontSize: 13),
+      ],
+      if (_isSilent(outcome)) ...[
+        const SizedBox(height: 10),
+        Text(
+          s.t('playgroundNoOutput'),
+          style: TextStyle(color: palette.subtle),
+        ),
+      ],
+      if (outcome.truncated) ...[
+        const SizedBox(height: 8),
+        Text(
+          s.t('playgroundTruncated'),
+          style: TextStyle(color: palette.subtle, fontSize: 12),
+        ),
+      ],
+    ];
+  }
+
+  /// A run that produced no output, no diagnostics and no failure reason.
+  bool _isSilent(RunOutcome outcome) =>
+      outcome.stdout.isEmpty &&
+      outcome.stderr.isEmpty &&
+      outcome.compileLog.isEmpty &&
+      outcome.failure == null &&
+      !outcome.timedOut;
+
+  List<Widget> _noticeBlock(String text, Color color) => [
+    const SizedBox(height: 10),
+    _notice(text, color),
+  ];
 
   Widget _notice(String text, Color color) {
     return Container(
