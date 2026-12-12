@@ -8,6 +8,11 @@ import '../theme/app_theme.dart';
 import 'algorithm_trace_data.dart';
 import 'desktop_theme.dart';
 
+/// Steps through a preset C program one statement at a time.
+///
+/// The state shown here comes from [AlgorithmTraceData] frames, not from a real
+/// process: the panels render values the preset recorded for each line, so the
+/// trace works without a toolchain and stays identical on every platform.
 class AlgorithmTrace extends StatefulWidget {
   const AlgorithmTrace({super.key});
 
@@ -16,6 +21,13 @@ class AlgorithmTrace extends StatefulWidget {
 }
 
 class _AlgorithmTraceState extends State<AlgorithmTrace> {
+  static const double _stackWidth = 760;
+  static const double _stackHeight = 420;
+  static const double _largeTextScale = 1.4;
+  static const double _lineHeight = 30;
+  static const double _codeMinWidth = 510;
+  static const double _stackedCodeHeight = 350;
+
   TracePreset _preset = TracePreset.arraySum;
   AlgorithmTraceData _data = AlgorithmTraceData.forPreset(TracePreset.arraySum);
   final ScrollController _codeScroll = ScrollController();
@@ -61,9 +73,16 @@ class _AlgorithmTraceState extends State<AlgorithmTrace> {
       _position++;
       if (_frame.complete) _stop();
     });
+    _revealCurrentLine();
+  }
+
+  /// Keeps the highlighted line inside the vertical code viewport as the trace
+  /// walks down the file.
+  void _revealCurrentLine() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_codeScroll.hasClients || _frame.line == null) return;
-      final lineHeight = 30 * MediaQuery.textScalerOf(context).scale(1);
+      final lineHeight =
+          _lineHeight * MediaQuery.textScalerOf(context).scale(1);
       final offset = ((_frame.line! - 3) * lineHeight).clamp(
         0.0,
         _codeScroll.position.maxScrollExtent,
@@ -83,84 +102,94 @@ class _AlgorithmTraceState extends State<AlgorithmTrace> {
     }
     if (_frame.complete) return;
     _step();
-    if (!_frame.complete) {
-      setState(() {
-        _timer = Timer.periodic(
-          const Duration(milliseconds: 650),
-          (_) => _step(),
-        );
-      });
-    }
+    if (_frame.complete) return;
+    setState(() {
+      _timer = Timer.periodic(
+        const Duration(milliseconds: 650),
+        (_) => _step(),
+      );
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final ar = context.s.isArabic;
     final palette = desktopPalette(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
     return LayoutBuilder(
-      builder: (context, constraints) {
-        final header = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              ar
-                  ? 'تتبّع تنفيذ خوارزميات C'
-                  : 'Algorithm & C Execution Visualizer',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              ar
-                  ? 'محاكاة أمثلة جاهزة • القيم بعد تنفيذ السطر المظلل، وليست ذاكرة عملية حقيقية.'
-                  : 'Preset simulation • Values after the highlighted line, not live process memory.',
-              style: TextStyle(color: palette.subtle, fontSize: 12),
-            ),
-            const SizedBox(height: 14),
-            _controls(ar, constraints.maxWidth),
-          ],
-        );
-        if (constraints.maxWidth < 760 ||
-            constraints.maxHeight < 420 ||
-            MediaQuery.textScalerOf(context).scale(1) > 1.4) {
-          return ListView(
-            key: const ValueKey('trace-stacked-layout'),
+      builder: (context, constraints) => _stacksPanels(constraints, textScale)
+          ? _stacked(ar, palette, constraints.maxWidth)
+          : _sideBySide(ar, palette, constraints.maxWidth),
+    );
+  }
+
+  /// Stacks the panels when the pane is narrow, short, or the learner has raised
+  /// the font past the point where two columns stay readable side by side.
+  bool _stacksPanels(BoxConstraints constraints, double textScale) =>
+      constraints.maxWidth < _stackWidth ||
+      constraints.maxHeight < _stackHeight ||
+      textScale > _largeTextScale;
+
+  Widget _stacked(bool ar, DesktopPalette palette, double width) {
+    return ListView(
+      key: const ValueKey('trace-stacked-layout'),
+      children: [
+        _header(ar, width),
+        const SizedBox(height: 14),
+        SizedBox(height: _stackedCodeHeight, child: _codePanel(ar, palette)),
+        const SizedBox(height: 14),
+        _statePanel(ar, palette),
+        const SizedBox(height: 14),
+        _explanation(ar, palette),
+      ],
+    );
+  }
+
+  Widget _sideBySide(bool ar, DesktopPalette palette, double width) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _header(ar, width),
+        const SizedBox(height: 14),
+        Expanded(
+          child: Row(
+            textDirection: TextDirection.ltr,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              header,
-              const SizedBox(height: 14),
-              SizedBox(height: 350, child: _codePanel(ar, palette)),
-              const SizedBox(height: 14),
-              _statePanel(ar, palette),
-              const SizedBox(height: 14),
-              _explanation(ar, palette),
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header,
-            const SizedBox(height: 14),
-            Expanded(
-              child: Row(
-                textDirection: TextDirection.ltr,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(flex: 6, child: _codePanel(ar, palette)),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    flex: 5,
-                    child: SingleChildScrollView(
-                      child: _statePanel(ar, palette),
-                    ),
-                  ),
-                ],
+              Expanded(flex: 6, child: _codePanel(ar, palette)),
+              const SizedBox(width: 14),
+              Expanded(
+                flex: 5,
+                child: SingleChildScrollView(child: _statePanel(ar, palette)),
               ),
-            ),
-            const SizedBox(height: 14),
-            _explanation(ar, palette),
-          ],
-        );
-      },
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        _explanation(ar, palette),
+      ],
+    );
+  }
+
+  Widget _header(bool ar, double width) {
+    final palette = desktopPalette(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          ar ? 'تتبّع تنفيذ خوارزميات C' : 'Algorithm & C Execution Visualizer',
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          ar
+              ? 'محاكاة أمثلة جاهزة • القيم بعد تنفيذ السطر المظلل، وليست ذاكرة عملية حقيقية.'
+              : 'Preset simulation • Values after the highlighted line, not live process memory.',
+          style: TextStyle(color: palette.subtle, fontSize: 12),
+        ),
+        const SizedBox(height: 14),
+        _controls(ar, width),
+      ],
     );
   }
 
@@ -243,170 +272,128 @@ class _AlgorithmTraceState extends State<AlgorithmTrace> {
   );
 
   Widget _codePanel(bool ar, DesktopPalette palette) {
-    final lineHeight = 30 * MediaQuery.textScalerOf(context).scale(1);
+    final lineHeight = _lineHeight * MediaQuery.textScalerOf(context).scale(1);
     return Container(
       decoration: _decoration(palette),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                const Icon(Icons.code_rounded, color: blue, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    ar ? 'كود C • للقراءة فقط' : 'C source • read-only',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-                if (_frame.line != null)
-                  Text(
-                    ar ? 'السطر ${_frame.line}' : 'Line ${_frame.line}',
-                    key: const ValueKey('trace-current-line'),
-                    style: const TextStyle(color: blue, fontSize: 12),
-                  ),
-              ],
-            ),
-          ),
+          Padding(padding: const EdgeInsets.all(12), child: _codeHeader(ar)),
           Divider(height: 1, color: palette.cardBorder),
-          Expanded(
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final codeWidth = math.max(
-                    constraints.maxWidth,
-                    510 * MediaQuery.textScalerOf(context).scale(1),
-                  );
-                  return Scrollbar(
-                    controller: _codeScroll,
-                    thumbVisibility: true,
-                    child: SingleChildScrollView(
-                      controller: _codeScroll,
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: SizedBox(
-                          width: codeWidth,
-                          child: Column(
-                            children: [
-                              for (
-                                var index = 0;
-                                index < _data.lines.length;
-                                index++
-                              )
-                                Semantics(
-                                  selected: _frame.line == index + 1,
-                                  label: _frame.line == index + 1
-                                      ? 'Current C line ${index + 1}'
-                                      : null,
-                                  child: Container(
-                                    key: ValueKey('trace-line-${index + 1}'),
-                                    height: lineHeight,
-                                    color: _frame.line == index + 1
-                                        ? blue.withValues(alpha: 0.15)
-                                        : null,
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          width: 3,
-                                          color: _frame.line == index + 1
-                                              ? blue
-                                              : Colors.transparent,
-                                        ),
-                                        SizedBox(
-                                          width: 40,
-                                          child: Text(
-                                            '${index + 1}',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              fontFamily: 'monospace',
-                                              fontSize: 12,
-                                              color: _frame.line == index + 1
-                                                  ? blue
-                                                  : palette.subtle,
-                                            ),
-                                          ),
-                                        ),
-                                        Text(
-                                          _data.lines[index],
-                                          style: TextStyle(
-                                            fontFamily: 'monospace',
-                                            fontSize: 13,
-                                            color: _frame.line == index + 1
-                                                ? Colors.white
-                                                : palette.subtle,
-                                            fontWeight: _frame.line == index + 1
-                                                ? FontWeight.bold
-                                                : FontWeight.normal,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
+          Expanded(child: _codeBody(palette, lineHeight)),
         ],
       ),
     );
   }
 
+  Widget _codeHeader(bool ar) {
+    return Row(
+      children: [
+        const Icon(Icons.code_rounded, color: blue, size: 18),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            ar ? 'كود C • للقراءة فقط' : 'C source • read-only',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+        if (_frame.line != null)
+          Text(
+            ar ? 'السطر ${_frame.line}' : 'Line ${_frame.line}',
+            key: const ValueKey('trace-current-line'),
+            style: const TextStyle(color: blue, fontSize: 12),
+          ),
+      ],
+    );
+  }
+
+  Widget _codeBody(DesktopPalette palette, double lineHeight) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Long lines scroll sideways instead of wrapping: a wrapped line would
+          // no longer match the numbering the trace highlights.
+          final codeWidth = math.max(
+            constraints.maxWidth,
+            _codeMinWidth * MediaQuery.textScalerOf(context).scale(1),
+          );
+          return Scrollbar(
+            controller: _codeScroll,
+            thumbVisibility: true,
+            child: SingleChildScrollView(
+              controller: _codeScroll,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: codeWidth,
+                  child: Column(
+                    children: [
+                      for (var index = 0; index < _data.lines.length; index++)
+                        _codeLine(index, palette, lineHeight),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _codeLine(int index, DesktopPalette palette, double lineHeight) {
+    final isCurrent = _frame.line == index + 1;
+    return Semantics(
+      selected: isCurrent,
+      label: isCurrent ? 'Current C line ${index + 1}' : null,
+      child: Container(
+        key: ValueKey('trace-line-${index + 1}'),
+        height: lineHeight,
+        color: isCurrent ? blue.withValues(alpha: 0.15) : null,
+        child: Row(
+          children: [
+            Container(width: 3, color: isCurrent ? blue : Colors.transparent),
+            SizedBox(
+              width: 40,
+              child: Text(
+                '${index + 1}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  color: isCurrent ? blue : palette.subtle,
+                ),
+              ),
+            ),
+            Text(
+              _data.lines[index],
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 13,
+                color: isCurrent ? Colors.white : palette.subtle,
+                fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _statePanel(bool ar, DesktopPalette palette) {
-    final previous = _position > 0 ? _data.frames[_position - 1] : null;
     return Container(
       decoration: _decoration(palette),
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            ar ? 'مراقبة المتغيرات' : 'Variables Watch',
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-          ),
+          _panelTitle(ar ? 'مراقبة المتغيرات' : 'Variables Watch'),
           const SizedBox(height: 12),
           Directionality(
             textDirection: TextDirection.ltr,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final entry in _frame.variables.entries)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.sidebar,
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(
-                        color: entry.value != previous?.variables[entry.key]
-                            ? amber
-                            : palette.cardBorder,
-                      ),
-                    ),
-                    child: Text(
-                      '${entry.key} = ${entry.value ?? '—'}',
-                      key: ValueKey('watch-${entry.key}'),
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            child: _watchChips(palette),
           ),
           const SizedBox(height: 8),
           Text(
@@ -416,10 +403,7 @@ class _AlgorithmTraceState extends State<AlgorithmTrace> {
             style: TextStyle(fontSize: 11, color: palette.subtle),
           ),
           Divider(height: 28, color: palette.cardBorder),
-          Text(
-            ar ? 'حالة المصفوفة' : 'Array State',
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-          ),
+          _panelTitle(ar ? 'حالة المصفوفة' : 'Array State'),
           const SizedBox(height: 12),
           if (_frame.array.isEmpty)
             Text(
@@ -438,67 +422,7 @@ class _AlgorithmTraceState extends State<AlgorithmTrace> {
                     for (var i = 0; i < _frame.array.length; i++)
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: Column(
-                          children: [
-                            Text(
-                              _frame.pointers[i] ?? '',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontFamily: 'monospace',
-                                color: blue,
-                              ),
-                            ),
-                            Icon(
-                              Icons.arrow_downward_rounded,
-                              size: 14,
-                              color: _frame.pointers.containsKey(i)
-                                  ? blue
-                                  : Colors.transparent,
-                            ),
-                            const SizedBox(height: 4),
-                            Container(
-                              key: ValueKey('array-cell-$i'),
-                              width: 54,
-                              padding: const EdgeInsets.symmetric(vertical: 13),
-                              decoration: BoxDecoration(
-                                color:
-                                    (_frame.written.contains(i)
-                                            ? amber
-                                            : _frame.pointers.containsKey(i)
-                                            ? blue
-                                            : palette.sidebar)
-                                        .withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(9),
-                                border: Border.all(
-                                  width: 1.5,
-                                  color: _frame.written.contains(i)
-                                      ? amber
-                                      : _frame.pointers.containsKey(i)
-                                      ? blue
-                                      : palette.cardBorder,
-                                ),
-                              ),
-                              child: Text(
-                                '${_frame.array[i]}',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontFamily: 'monospace',
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'a[$i]',
-                              style: TextStyle(
-                                color: palette.subtle,
-                                fontFamily: 'monospace',
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
+                        child: _arrayCell(i, palette),
                       ),
                   ],
                 ),
@@ -524,14 +448,113 @@ class _AlgorithmTraceState extends State<AlgorithmTrace> {
     );
   }
 
+  Widget _panelTitle(String text) => Text(
+    text,
+    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+  );
+
+  /// One chip per variable, ringed in gold when its value moved since the
+  /// previous frame so the effect of a statement is findable at a glance.
+  Widget _watchChips(DesktopPalette palette) {
+    final previous = _position > 0 ? _data.frames[_position - 1] : null;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final entry in _frame.variables.entries)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: palette.sidebar,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: entry.value != previous?.variables[entry.key]
+                    ? amber
+                    : palette.cardBorder,
+              ),
+            ),
+            child: Text(
+              '${entry.key} = ${entry.value ?? '—'}',
+              key: ValueKey('watch-${entry.key}'),
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 14),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Gold means this step wrote the cell, blue means a pointer or a read is on
+  /// it; a write therefore wins over a read, matching how the preset records it.
+  ({Color fill, Color border}) _cellTint(
+    TraceFrame frame,
+    DesktopPalette palette,
+    int i,
+  ) {
+    if (frame.written.contains(i)) {
+      return (fill: amber.withValues(alpha: 0.18), border: amber);
+    }
+    if (frame.pointers.containsKey(i)) {
+      return (fill: blue.withValues(alpha: 0.18), border: blue);
+    }
+    return (
+      fill: palette.sidebar.withValues(alpha: 0.18),
+      border: palette.cardBorder,
+    );
+  }
+
+  Widget _arrayCell(int i, DesktopPalette palette) {
+    final frame = _frame;
+    final tint = _cellTint(frame, palette, i);
+    return Column(
+      children: [
+        Text(
+          frame.pointers[i] ?? '',
+          style: const TextStyle(
+            fontSize: 11,
+            fontFamily: 'monospace',
+            color: blue,
+          ),
+        ),
+        Icon(
+          Icons.arrow_downward_rounded,
+          size: 14,
+          color: frame.pointers.containsKey(i) ? blue : Colors.transparent,
+        ),
+        const SizedBox(height: 4),
+        Container(
+          key: ValueKey('array-cell-$i'),
+          width: 54,
+          padding: const EdgeInsets.symmetric(vertical: 13),
+          decoration: BoxDecoration(
+            color: tint.fill,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(width: 1.5, color: tint.border),
+          ),
+          child: Text(
+            '${frame.array[i]}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 18,
+              fontFamily: 'monospace',
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'a[$i]',
+          style: TextStyle(
+            color: palette.subtle,
+            fontFamily: 'monospace',
+            fontSize: 11,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _explanation(bool ar, DesktopPalette palette) {
-    final status = _frame.complete
-        ? (ar ? 'مكتمل' : 'Complete')
-        : _running
-        ? (ar ? 'قيد التشغيل' : 'Running')
-        : _position == 0
-        ? (ar ? 'جاهز' : 'Ready')
-        : (ar ? 'متوقف' : 'Paused');
+    final status = _statusLabel(ar);
     return Container(
       decoration: _decoration(palette),
       padding: const EdgeInsets.all(12),
@@ -551,7 +574,8 @@ class _AlgorithmTraceState extends State<AlgorithmTrace> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$status · ${ar ? 'خطوة' : 'Step'} $_position / ${_data.frames.length - 1}',
+                  '$status · ${ar ? 'خطوة' : 'Step'} $_position / '
+                  '${_data.frames.length - 1}',
                   key: const ValueKey('trace-status'),
                   style: TextStyle(
                     color: _frame.complete ? green : blue,
@@ -571,5 +595,12 @@ class _AlgorithmTraceState extends State<AlgorithmTrace> {
         ],
       ),
     );
+  }
+
+  String _statusLabel(bool ar) {
+    if (_frame.complete) return ar ? 'مكتمل' : 'Complete';
+    if (_running) return ar ? 'قيد التشغيل' : 'Running';
+    if (_position == 0) return ar ? 'جاهز' : 'Ready';
+    return ar ? 'متوقف' : 'Paused';
   }
 }

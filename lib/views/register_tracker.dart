@@ -98,38 +98,67 @@ int? _memAddr(String token) {
 
 int? _immediate(String token) => int.tryParse(token.trim());
 
+/// Drops a `;`/`#` comment and the surrounding whitespace.
+String _stripComment(String line) {
+  final commentAt = line.indexOf(RegExp(r'[;#]'));
+  if (commentAt >= 0) return line.substring(0, commentAt).trim();
+  return line.trim();
+}
+
+/// Peels a leading `name:` off a line and records where it points.
+///
+/// The whole assembly fails when a label is malformed or repeated: a jump to a
+/// silently wrong address would corrupt the trace the learner is meant to read.
+({String rest, String? error}) _readLabel(
+  String line,
+  Map<String, int> labels, {
+  required int at,
+  required int lineNumber,
+}) {
+  final colon = line.indexOf(':');
+  if (colon < 0) return (rest: line, error: null);
+  final label = line.substring(0, colon).trim();
+  if (!RegExp(r'^[A-Za-z_]\w*$').hasMatch(label)) {
+    return (rest: line, error: 'Invalid label on line $lineNumber');
+  }
+  if (labels.containsKey(label)) {
+    return (rest: line, error: 'Duplicate label "$label"');
+  }
+  labels[label] = at;
+  return (rest: line.substring(colon + 1).trim(), error: null);
+}
+
+/// Turns `OP a, [b]` into an instruction whose `text` is the canonical form the
+/// listing and the trace both show, so they can never disagree.
+_Instr _toInstruction(String line, int srcLine) {
+  final tokens = line
+      .split(RegExp(r'[\s,]+'))
+      .where((t) => t.isNotEmpty)
+      .toList();
+  final op = tokens.first.toUpperCase();
+  final args = tokens.sublist(1);
+  return _Instr(op, args, ([op, ...args]).join(' '), srcLine);
+}
+
 _Program _assemble(String source) {
   final code = <_Instr>[];
   final labels = <String, int>{};
   final lines = source.split('\n');
   for (var li = 0; li < lines.length; li++) {
-    var line = lines[li];
-    final commentAt = line.indexOf(RegExp(r'[;#]'));
-    if (commentAt >= 0) line = line.substring(0, commentAt);
-    line = line.trim();
+    var line = _stripComment(lines[li]);
     if (line.isEmpty) continue;
 
-    final colon = line.indexOf(':');
-    if (colon >= 0) {
-      final label = line.substring(0, colon).trim();
-      if (!RegExp(r'^[A-Za-z_]\w*$').hasMatch(label)) {
-        return _Program(const [], const {}, 'Invalid label on line ${li + 1}');
-      }
-      if (labels.containsKey(label)) {
-        return _Program(const [], const {}, 'Duplicate label "$label"');
-      }
-      labels[label] = code.length;
-      line = line.substring(colon + 1).trim();
-      if (line.isEmpty) continue;
-    }
+    final (:rest, :error) = _readLabel(
+      line,
+      labels,
+      at: code.length,
+      lineNumber: li + 1,
+    );
+    if (error != null) return _Program(const [], const {}, error);
+    line = rest;
+    if (line.isEmpty) continue;
 
-    final tokens = line
-        .split(RegExp(r'[\s,]+'))
-        .where((t) => t.isNotEmpty)
-        .toList();
-    final op = tokens.first.toUpperCase();
-    final args = tokens.sublist(1);
-    code.add(_Instr(op, args, ([op, ...args]).join(' '), li + 1));
+    code.add(_toInstruction(line, li + 1));
   }
 
   for (final instr in code) {
@@ -161,13 +190,17 @@ String? _validate(_Instr instr, Map<String, int> labels, int n) {
     case 'SUB':
       if (instr.args.length != 2) return 'expects 2 operands';
       if (!isReg(instr.args[0])) return 'first operand must be a register';
-      if (!isVal(instr.args[1])) return 'second operand must be a register or number';
+      if (!isVal(instr.args[1])) {
+        return 'second operand must be a register or number';
+      }
       return null;
     case 'LOAD':
     case 'STORE':
       if (instr.args.length != 2) return 'expects 2 operands';
       if (!isReg(instr.args[0])) return 'first operand must be a register';
-      if (!isMem(instr.args[1])) return 'second operand must be memory like [0]';
+      if (!isMem(instr.args[1])) {
+        return 'second operand must be memory like [0]';
+      }
       return null;
     case 'INC':
     case 'DEC':
@@ -282,71 +315,88 @@ class _RegisterTrackerState extends State<RegisterTracker> {
     _cpu.steps++;
     _flashReg = null;
     _flashMem = null;
-    var nextPc = _cpu.pc + 1;
-    String effect;
 
+    final result = _execute(instr);
+    _cpu.pc = result.nextPc;
+    _log.insert(0, '$fetch   →   ${result.effect}');
+    _applyRunawayGuards();
+  }
+
+  /// Runs the fetched instruction and reports what the trace should say plus the
+  /// PC to continue from. Only the machine's operands are touched here; the
+  /// step counter, the flash marks and the halt guards stay with the caller so
+  /// every opcode is bookkept the same way.
+  ({String effect, int nextPc}) _execute(_Instr instr) {
+    final fallThrough = _cpu.pc + 1;
     switch (instr.op) {
       case 'MOV':
         final r = _regIndex(instr.args[0])!;
         _cpu.regs[r] = _valueOf(instr.args[1]);
         _flashReg = r;
-        effect = 'R$r = ${_cpu.regs[r]}';
+        return (effect: 'R$r = ${_cpu.regs[r]}', nextPc: fallThrough);
       case 'LOAD':
         final r = _regIndex(instr.args[0])!;
         final addr = _memAddr(instr.args[1])!;
         _cpu.regs[r] = _cpu.memory[addr];
         _flashReg = r;
         _flashMem = addr;
-        effect = 'R$r = mem[$addr] = ${_cpu.regs[r]}';
+        return (
+          effect: 'R$r = mem[$addr] = ${_cpu.regs[r]}',
+          nextPc: fallThrough,
+        );
       case 'STORE':
         final r = _regIndex(instr.args[0])!;
         final addr = _memAddr(instr.args[1])!;
         _cpu.memory[addr] = _cpu.regs[r];
         _flashMem = addr;
-        effect = 'mem[$addr] = R$r = ${_cpu.regs[r]}';
+        return (
+          effect: 'mem[$addr] = R$r = ${_cpu.regs[r]}',
+          nextPc: fallThrough,
+        );
       case 'ADD':
-        final r = _regIndex(instr.args[0])!;
-        final v = _valueOf(instr.args[1]);
-        _cpu.regs[r] += v;
-        _flashReg = r;
-        effect = 'R$r = ${_cpu.regs[r]}';
       case 'SUB':
-        final r = _regIndex(instr.args[0])!;
-        final v = _valueOf(instr.args[1]);
-        _cpu.regs[r] -= v;
-        _flashReg = r;
-        effect = 'R$r = ${_cpu.regs[r]}';
+        return _accumulate(instr, fallThrough, _valueOf(instr.args[1]));
       case 'INC':
-        final r = _regIndex(instr.args[0])!;
-        _cpu.regs[r]++;
-        _flashReg = r;
-        effect = 'R$r = ${_cpu.regs[r]}';
       case 'DEC':
-        final r = _regIndex(instr.args[0])!;
-        _cpu.regs[r]--;
-        _flashReg = r;
-        effect = 'R$r = ${_cpu.regs[r]}';
+        return _accumulate(instr, fallThrough, instr.op == 'DEC' ? -1 : 1);
       case 'JMP':
-        nextPc = _targetOf(instr.args[0]);
-        effect = 'jump → PC=$nextPc';
+        final target = _targetOf(instr.args[0]);
+        return (effect: 'jump → PC=$target', nextPc: target);
       case 'JZ':
-        final r = _regIndex(instr.args[0])!;
-        if (_cpu.regs[r] == 0) {
-          nextPc = _targetOf(instr.args[1]);
-          effect = 'R$r == 0 → jump PC=$nextPc';
-        } else {
-          effect = 'R$r = ${_cpu.regs[r]} ≠ 0 → no jump';
-        }
+        return _jumpIfZero(instr, fallThrough);
       case 'HALT':
         _cpu.halted = true;
-        effect = 'HALT';
+        return (effect: 'HALT', nextPc: fallThrough);
       default:
         _cpu.error = 'Unknown instruction ${instr.op}';
-        effect = _cpu.error!;
+        return (effect: _cpu.error!, nextPc: fallThrough);
     }
+  }
 
-    _cpu.pc = nextPc;
-    _log.insert(0, '$fetch   →   $effect');
+  /// ADD/SUB and INC/DEC are the same register write with opposite signs.
+  ({String effect, int nextPc}) _accumulate(
+    _Instr instr,
+    int nextPc,
+    int delta,
+  ) {
+    final r = _regIndex(instr.args[0])!;
+    _cpu.regs[r] += delta;
+    _flashReg = r;
+    return (effect: 'R$r = ${_cpu.regs[r]}', nextPc: nextPc);
+  }
+
+  ({String effect, int nextPc}) _jumpIfZero(_Instr instr, int nextPc) {
+    final r = _regIndex(instr.args[0])!;
+    if (_cpu.regs[r] != 0) {
+      return (effect: 'R$r = ${_cpu.regs[r]} ≠ 0 → no jump', nextPc: nextPc);
+    }
+    final target = _targetOf(instr.args[1]);
+    return (effect: 'R$r == 0 → jump PC=$target', nextPc: target);
+  }
+
+  /// Two stops a learner cannot impose on their own program: a loop that runs
+  /// forever, and a PC that walks off the end of the listing.
+  void _applyRunawayGuards() {
     if (_cpu.steps >= _maxSteps && !_cpu.halted && _cpu.error == null) {
       _cpu.error = 'Stopped after $_maxSteps steps (possible infinite loop)';
     }
@@ -360,24 +410,27 @@ class _RegisterTrackerState extends State<RegisterTracker> {
     setState(_stepOnce);
   }
 
+  /// Steps on a timer, and clears the timer itself when the machine stops, so a
+  /// halted program never leaves a periodic callback running behind the page.
   void _run() {
-    if (_running || _program.error != null || _cpu.halted || _cpu.error != null) {
+    if (_running) return;
+    if (_program.error != null || _cpu.halted || _cpu.error != null) return;
+    setState(() {
+      _runner = Timer.periodic(const Duration(milliseconds: 340), _onTick);
+    });
+  }
+
+  void _onTick(Timer timer) {
+    if (!mounted) {
+      timer.cancel();
       return;
     }
-    setState(() {
-      _runner = Timer.periodic(const Duration(milliseconds: 340), (timer) {
-        if (!mounted) {
-          timer.cancel();
-          return;
-        }
-        if (_cpu.halted || _cpu.error != null || _cpu.steps >= _maxSteps) {
-          timer.cancel();
-          setState(() => _runner = null);
-          return;
-        }
-        setState(_stepOnce);
-      });
-    });
+    if (_cpu.halted || _cpu.error != null || _cpu.steps >= _maxSteps) {
+      timer.cancel();
+      setState(() => _runner = null);
+      return;
+    }
+    setState(_stepOnce);
   }
 
   void _stop() {
@@ -416,7 +469,9 @@ class _RegisterTrackerState extends State<RegisterTracker> {
         Icon(Icons.memory_rounded, color: blue, size: 22),
         const SizedBox(width: 10),
         Text(
-          ar ? 'محاكي المعالج وتتبع المسجلات' : 'CPU Emulator & Register Tracker',
+          ar
+              ? 'محاكي المعالج وتتبع المسجلات'
+              : 'CPU Emulator & Register Tracker',
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         const SizedBox(width: 12),
@@ -432,21 +487,7 @@ class _RegisterTrackerState extends State<RegisterTracker> {
   }
 
   Widget _statusChip(bool ar, DesktopPalette palette) {
-    String label;
-    Color color;
-    if (_program.error != null || _cpu.error != null) {
-      label = ar ? 'خطأ' : 'ERROR';
-      color = red;
-    } else if (_running) {
-      label = ar ? 'يعمل' : 'RUNNING';
-      color = green;
-    } else if (_cpu.halted) {
-      label = ar ? 'توقف' : 'HALTED';
-      color = amber;
-    } else {
-      label = ar ? 'جاهز' : 'READY';
-      color = blue;
-    }
+    final (:label, :color) = _status(ar);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -461,11 +502,25 @@ class _RegisterTrackerState extends State<RegisterTracker> {
           const SizedBox(width: 6),
           Text(
             '$label · ${_cpu.steps} ${ar ? 'خطوة' : 'steps'}',
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: color),
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
           ),
         ],
       ),
     );
+  }
+
+  /// Worst state wins: an error is more urgent than a timer still ticking.
+  ({String label, Color color}) _status(bool ar) {
+    if (_program.error != null || _cpu.error != null) {
+      return (label: ar ? 'خطأ' : 'ERROR', color: red);
+    }
+    if (_running) return (label: ar ? 'يعمل' : 'RUNNING', color: green);
+    if (_cpu.halted) return (label: ar ? 'توقف' : 'HALTED', color: amber);
+    return (label: ar ? 'جاهز' : 'READY', color: blue);
   }
 
   Widget _editorColumn(bool ar, DesktopPalette palette) {
@@ -702,7 +757,11 @@ class _RegisterTrackerState extends State<RegisterTracker> {
         children: [
           Text(
             name,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
@@ -779,7 +838,11 @@ class _RegisterTrackerState extends State<RegisterTracker> {
                 SizedBox(
                   width: 18,
                   child: active
-                      ? const Icon(Icons.play_arrow_rounded, size: 15, color: green)
+                      ? const Icon(
+                          Icons.play_arrow_rounded,
+                          size: 15,
+                          color: green,
+                        )
                       : Text(
                           '$i',
                           style: TextStyle(fontSize: 11, color: palette.subtle),
@@ -852,7 +915,9 @@ class _RegisterTrackerState extends State<RegisterTracker> {
                           fontFamily: 'monospace',
                           fontSize: 12,
                           color: i == 0 ? green : palette.subtle,
-                          fontWeight: i == 0 ? FontWeight.bold : FontWeight.normal,
+                          fontWeight: i == 0
+                              ? FontWeight.bold
+                              : FontWeight.normal,
                         ),
                       ),
                     ),
@@ -879,7 +944,11 @@ class _RegisterTrackerState extends State<RegisterTracker> {
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(fontSize: 12, color: red, fontFamily: 'monospace'),
+              style: const TextStyle(
+                fontSize: 12,
+                color: red,
+                fontFamily: 'monospace',
+              ),
             ),
           ),
         ],
@@ -887,23 +956,55 @@ class _RegisterTrackerState extends State<RegisterTracker> {
     );
   }
 
+  /// The instruction set as paste-ready syntax plus what each line does.
+  static List<({String syntax, String meaning})> _instructionHelp(bool ar) => [
+    (
+      syntax: 'MOV R0, 5',
+      meaning: ar ? 'ضع قيمة في مسجل' : 'Set a register to a value',
+    ),
+    (
+      syntax: 'MOV R0, R1',
+      meaning: ar ? 'انسخ مسجلاً إلى آخر' : 'Copy one register to another',
+    ),
+    (
+      syntax: 'LOAD R0, [3]',
+      meaning: ar ? 'اقرأ الذاكرة إلى مسجل' : 'Read memory into a register',
+    ),
+    (
+      syntax: 'STORE R0, [3]',
+      meaning: ar ? 'اكتب المسجل في الذاكرة' : 'Write a register to memory',
+    ),
+    (
+      syntax: 'ADD R0, R1',
+      meaning: ar ? 'اجمع إلى المسجل' : 'Add into a register',
+    ),
+    (
+      syntax: 'SUB R0, 2',
+      meaning: ar ? 'اطرح من المسجل' : 'Subtract from a register',
+    ),
+    (
+      syntax: 'INC R0 / DEC R0',
+      meaning: ar ? 'زد / أنقص بواحد' : 'Increment / decrement by one',
+    ),
+    (
+      syntax: 'JMP loop',
+      meaning: ar ? 'اقفز إلى عنوان' : 'Jump to a label or line',
+    ),
+    (
+      syntax: 'JZ R0, done',
+      meaning: ar
+          ? 'اقفز إذا كان المسجل صفراً'
+          : 'Jump if the register is zero',
+    ),
+    (syntax: 'HALT', meaning: ar ? 'أوقف التنفيذ' : 'Stop execution'),
+  ];
+
   void _showHelp(bool ar) {
     final palette = desktopPalette(context);
-    final rows = <List<String>>[
-      ['MOV R0, 5', ar ? 'ضع قيمة في مسجل' : 'Set a register to a value'],
-      ['MOV R0, R1', ar ? 'انسخ مسجلاً إلى آخر' : 'Copy one register to another'],
-      ['LOAD R0, [3]', ar ? 'اقرأ الذاكرة إلى مسجل' : 'Read memory into a register'],
-      ['STORE R0, [3]', ar ? 'اكتب المسجل في الذاكرة' : 'Write a register to memory'],
-      ['ADD R0, R1', ar ? 'اجمع إلى المسجل' : 'Add into a register'],
-      ['SUB R0, 2', ar ? 'اطرح من المسجل' : 'Subtract from a register'],
-      ['INC R0 / DEC R0', ar ? 'زد / أنقص بواحد' : 'Increment / decrement by one'],
-      ['JMP loop', ar ? 'اقفز إلى عنوان' : 'Jump to a label or line'],
-      ['JZ R0, done', ar ? 'اقفز إذا كان المسجل صفراً' : 'Jump if the register is zero'],
-      ['HALT', ar ? 'أوقف التنفيذ' : 'Stop execution'],
-    ];
+    final rows = _instructionHelp(ar);
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: palette.card,
         title: Text(ar ? 'مجموعة التعليمات' : 'Instruction set'),
         content: SizedBox(
@@ -911,41 +1012,45 @@ class _RegisterTrackerState extends State<RegisterTracker> {
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final row in rows)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: 150,
-                          child: Text(
-                            row[0],
-                            style: const TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            row[1],
-                            style: TextStyle(fontSize: 12.5, color: palette.subtle),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
+              children: [for (final row in rows) _helpRow(row, palette)],
             ),
           ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: Text(ar ? 'حسناً' : 'Got it'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _helpRow(
+    ({String syntax, String meaning}) row,
+    DesktopPalette palette,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 150,
+            child: Text(
+              row.syntax,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              row.meaning,
+              style: TextStyle(fontSize: 12.5, color: palette.subtle),
+            ),
           ),
         ],
       ),
