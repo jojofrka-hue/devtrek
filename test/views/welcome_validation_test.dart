@@ -43,20 +43,35 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('all locales have matching keys and substitution placeholders', () {
-    final source = File('lib/i18n/app_strings.dart').readAsStringSync();
-    final maps = RegExp(
-      r'const Map<String, String> _(en|ar|fr) = \{([\s\S]*?)\n\};',
-    ).allMatches(source);
+    // One file per locale since the tables outgrew a single source; the locale
+    // list is the test's own contract, so a renamed file fails here rather than
+    // silently checking nothing.
+    const localeFiles = {
+      'en': 'strings_en',
+      'ar': 'strings_ar',
+      'fr': 'strings_fr',
+    };
+    final mapPattern = RegExp(
+      r'const Map<String, String> \w+ = \{([\s\S]*?)\n\};',
+    );
     Set<String>? englishKeys;
-    for (final map in maps) {
+    for (final locale in localeFiles.keys) {
+      final source = File('lib/i18n/${localeFiles[locale]}.dart')
+          .readAsStringSync();
+      final table = mapPattern.firstMatch(source);
+      expect(table, isNotNull, reason: 'no string table for $locale');
       final entries = RegExp(
         r"^\s*'([^']+)':",
         multiLine: true,
-      ).allMatches(map[2]!).map((entry) => entry[1]!).toList();
+      ).allMatches(table![1]!).map((entry) => entry[1]!).toList();
       final keys = entries.toSet();
-      expect(entries.length, keys.length);
+      expect(
+        entries.length,
+        keys.length,
+        reason: '$locale declares a duplicate key',
+      );
       englishKeys ??= keys;
-      expect(keys, englishKeys);
+      expect(keys, englishKeys, reason: '$locale keys differ from English');
       for (final key in keys) {
         Set<String> placeholders(String text) =>
             RegExp(r'\{[^}]+\}')
@@ -64,12 +79,13 @@ void main() {
                 .map((match) => match[0]!)
                 .toSet();
         expect(
-          placeholders(AppStrings(map[1]!).t(key)),
+          placeholders(AppStrings(locale).t(key)),
           placeholders(const AppStrings('en').t(key)),
         );
       }
     }
-    expect(maps.length, 3);
+    expect(englishKeys, isNotNull);
+    expect(englishKeys, isNotEmpty);
   });
 
   /// A profile only counts as finished once it also carries a real name, which
@@ -101,9 +117,8 @@ void main() {
       locale: Locale(services.settings.language),
       supportedLocales: threeLocales,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(scale)),
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(scale)),
         child: child!,
       ),
     ),
@@ -177,8 +192,10 @@ void main() {
   /// The dashboard chrome [code] must render, minus the controls onboarding is
   /// supposed to have removed.
   void expectDashboard(WidgetTester tester, AppStrings s, String name) {
-    expect(find.textContaining(s.t('welcomeName').replaceAll('{name}', name)),
-        findsOneWidget);
+    expect(
+      find.textContaining(s.t('welcomeName').replaceAll('{name}', name)),
+      findsOneWidget,
+    );
     expect(find.text(s.t('dailyGoal').toUpperCase()), findsOneWidget);
     expect(find.text(s.t('recentActivity').toUpperCase()), findsOneWidget);
     expect(find.byIcon(Icons.translate), findsNothing);

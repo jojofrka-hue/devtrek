@@ -242,14 +242,17 @@ flowchart TD
 ```
 lib/
   main.dart                 bootstrap: prefs -> JSON -> AppServices -> runApp
-  app.dart                  MaterialApp, locales (en/ar), home selection
+  app.dart                  MaterialApp, locales (en/fr/ar), home selection
   app_scope.dart            InheritedWidget: context.services / context.s
   models/                   pure data + JSON parsing (no Flutter imports)
   data/                     CourseRepository (assets), achievements catalog
   services/                 ChangeNotifier state + algorithms + storage
   screens/                  one file per screen
   widgets/                  reusable UI (question player, confetti, bars, ...)
-  i18n/app_strings.dart     Arabic/English dictionaries with EN fallback
+  views/                    desktop shell, guided challenges, visualizers
+  machine_structure/        Structure Machine lessons + the CPU emulator
+  playground/               local GCC runner and sample programs
+  i18n/                     app_strings.dart lookup, one dictionary per locale
   theme/app_theme.dart      colors and Material 3 theme
 assets/data/                JSON content (5 courses, bug hunts, placement)
 server/                     optional Node Claude proxy
