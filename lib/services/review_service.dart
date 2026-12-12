@@ -10,11 +10,8 @@ import 'storage_service.dart';
 /// Leitner boxes: a correct review promotes the card and pushes it further
 /// into the future; a wrong answer sends it back to box 1.
 class ReviewService extends ChangeNotifier {
-  ReviewService(
-    this._store,
-    this._repository, {
-    DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+  ReviewService(this._store, this._repository, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   static const Map<int, int> intervals = {1: 0, 2: 1, 3: 3, 4: 7, 5: 16};
 
@@ -40,15 +37,16 @@ class ReviewService extends ChangeNotifier {
 
   List<ReviewCard> due([DateTime? now]) {
     final today = _dateOnly(now ?? _clock());
-    final list = _cards.values
-        .where((card) => !card.due.isAfter(today))
-        .toList()
-      ..sort((a, b) {
-        // Oldest first; the box only breaks ties, so a card that has lapsed
-        // further down the Leitner ladder still surfaces before fresher ones.
-        final byDue = a.due.compareTo(b.due);
-        return byDue != 0 ? byDue : a.box.compareTo(b.box);
-      });
+    final list =
+        _cards.values.where((card) => !card.due.isAfter(today)).toList()..sort((
+          a,
+          b,
+        ) {
+          // Oldest first; the box only breaks ties, so a card that has lapsed
+          // further down the Leitner ladder still surfaces before fresher ones.
+          final byDue = a.due.compareTo(b.due);
+          return byDue != 0 ? byDue : a.box.compareTo(b.box);
+        });
     return list;
   }
 
@@ -141,7 +139,11 @@ class ReviewService extends ChangeNotifier {
 
   /// Explicit caller wins, then the stored card, then the course content. The
   /// empty string is a deliberate "uncategorised" marker rather than a miss.
-  String _courseIdFor(String questionId, ReviewCard? existing, String? courseId) =>
+  String _courseIdFor(
+    String questionId,
+    ReviewCard? existing,
+    String? courseId,
+  ) =>
       courseId ??
       existing?.courseId ??
       _repository.courseIdOfQuestion(questionId) ??

@@ -26,9 +26,8 @@ class AchievementContext {
   final Map<String, int> stars;
   final CourseRepository repository;
 
-  bool get hasTopicMastery => topics.values.any(
-    (stat) => stat.attempts >= 5 && stat.accuracy >= 0.9,
-  );
+  bool get hasTopicMastery =>
+      topics.values.any((stat) => stat.attempts >= 5 && stat.accuracy >= 0.9);
 
   bool get hasCompletedCourse => repository.courses.any((course) {
     for (var i = 0; i < course.levels.length; i++) {

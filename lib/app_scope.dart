@@ -15,8 +15,7 @@ class AppScope extends InheritedWidget {
   }
 
   @override
-  bool updateShouldNotify(AppScope oldWidget) =>
-      oldWidget.services != services;
+  bool updateShouldNotify(AppScope oldWidget) => oldWidget.services != services;
 }
 
 extension AppContextX on BuildContext {

@@ -37,7 +37,8 @@ class Level {
       title: json['title'] as String,
       titleAr: json['titleAr'] as String? ?? json['title'] as String,
       subtitle: json['subtitle'] as String? ?? '',
-      subtitleAr: json['subtitleAr'] as String? ?? json['subtitle'] as String? ?? '',
+      subtitleAr:
+          json['subtitleAr'] as String? ?? json['subtitle'] as String? ?? '',
       intro: json['intro'] as String? ?? '',
       introAr: json['introAr'] as String? ?? '',
       keyPointsEn: ((points['en'] as List?) ?? const []).cast<String>(),
@@ -48,10 +49,12 @@ class Level {
     );
   }
 
-  String titleFor(bool arabic) => arabic && titleAr.isNotEmpty ? titleAr : title;
+  String titleFor(bool arabic) =>
+      arabic && titleAr.isNotEmpty ? titleAr : title;
   String subtitleFor(bool arabic) =>
       arabic && subtitleAr.isNotEmpty ? subtitleAr : subtitle;
-  String introFor(bool arabic) => arabic && introAr.isNotEmpty ? introAr : intro;
+  String introFor(bool arabic) =>
+      arabic && introAr.isNotEmpty ? introAr : intro;
   List<String> keyPointsFor(bool arabic) =>
       arabic && keyPointsAr.isNotEmpty ? keyPointsAr : keyPointsEn;
 }

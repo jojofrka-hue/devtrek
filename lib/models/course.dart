@@ -28,7 +28,8 @@ class Course {
       id: json['id'] as String,
       name: json['name'] as String,
       subtitle: json['subtitle'] as String? ?? '',
-      subtitleAr: json['subtitleAr'] as String? ?? json['subtitle'] as String? ?? '',
+      subtitleAr:
+          json['subtitleAr'] as String? ?? json['subtitle'] as String? ?? '',
       iconKey: json['icon'] as String? ?? 'code',
       colorHex: json['color'] as String? ?? '1CB0F6',
       levels: ((json['levels'] as List?) ?? const [])

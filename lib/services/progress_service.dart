@@ -33,8 +33,7 @@ class ProgressService extends ChangeNotifier {
   bool isFirstAttempt(String courseId, int levelIndex) =>
       !_attemptedLevels.contains(levelKey(courseId, levelIndex));
 
-  int get completedLevels =>
-      _stars.values.where((value) => value >= 1).length;
+  int get completedLevels => _stars.values.where((value) => value >= 1).length;
 
   int get totalStars => _stars.values.fold(0, (sum, value) => sum + value);
 
@@ -68,10 +67,7 @@ class ProgressService extends ChangeNotifier {
   Future<void> save() async {
     await _store.setInt('progress.totalXp', _totalXp);
     await _store.setString('progress.stars', jsonEncode(_stars));
-    await _store.setStringList(
-      'progress.attempted',
-      _attemptedLevels.toList(),
-    );
+    await _store.setStringList('progress.attempted', _attemptedLevels.toList());
     await _store.setStringList('progress.perfect', _perfectLevels.toList());
     await _store.setString(
       'progress.topics',

@@ -33,7 +33,8 @@ class PrefsStore implements KeyValueStore {
   List<String>? getStringList(String key) => _prefs.getStringList(key);
 
   @override
-  Future<void> setString(String key, String value) => _prefs.setString(key, value);
+  Future<void> setString(String key, String value) =>
+      _prefs.setString(key, value);
 
   @override
   Future<void> setInt(String key, int value) => _prefs.setInt(key, value);

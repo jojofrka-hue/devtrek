@@ -16,12 +16,7 @@ class ReviewCard {
   final int reviews;
   final int lapses;
 
-  ReviewCard copyWith({
-    int? box,
-    DateTime? due,
-    int? reviews,
-    int? lapses,
-  }) {
+  ReviewCard copyWith({int? box, DateTime? due, int? reviews, int? lapses}) {
     return ReviewCard(
       questionId: questionId,
       courseId: courseId,

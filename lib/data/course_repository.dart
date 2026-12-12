@@ -52,21 +52,22 @@ class CourseRepository {
     List<Question> placementQuestions = const [],
   }) => CourseRepository._(courses, bugTasks, placementQuestions);
 
-  static Future<CourseRepository> loadFromAssets({
-    AssetBundle? bundle,
-  }) async {
+  static Future<CourseRepository> loadFromAssets({AssetBundle? bundle}) async {
     final assets = bundle ?? rootBundle;
     final index = await _readJson(assets, indexAsset);
 
-    final coursePaths = ((index['courses'] as List?) ?? const []).cast<String>();
+    final coursePaths = ((index['courses'] as List?) ?? const [])
+        .cast<String>();
     final courses = <Course>[];
     for (final path in coursePaths) {
       courses.add(Course.fromJson(await _readJson(assets, path)));
     }
 
     final bugTasks = await _loadBugTasks(assets, index['bugHunts'] as String?);
-    final placementQuestions =
-        await _loadPlacementQuestions(assets, index['placement'] as String?);
+    final placementQuestions = await _loadPlacementQuestions(
+      assets,
+      index['placement'] as String?,
+    );
 
     return CourseRepository._(courses, bugTasks, placementQuestions);
   }
@@ -98,8 +99,7 @@ class CourseRepository {
   static Future<Map<String, dynamic>> _readJson(
     AssetBundle assets,
     String path,
-  ) async =>
-      jsonDecode(await assets.loadString(path)) as Map<String, dynamic>;
+  ) async => jsonDecode(await assets.loadString(path)) as Map<String, dynamic>;
 
   Course? courseById(String id) => _coursesById[id];
 

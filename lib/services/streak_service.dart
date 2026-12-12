@@ -69,8 +69,11 @@ class StreakService extends ChangeNotifier {
 
   String get _yesterdayKey {
     final now = _clock();
-    final yesterday = DateTime(now.year, now.month, now.day)
-        .subtract(const Duration(days: 1));
+    final yesterday = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(const Duration(days: 1));
     return dayKeyFor(yesterday);
   }
 }

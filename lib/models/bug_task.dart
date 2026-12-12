@@ -47,13 +47,17 @@ class BugTask {
       solution: json['solution'] as String? ?? '',
       explanation: json['explanation'] as String? ?? '',
       explanationAr: json['explanationAr'] as String? ?? '',
-      mustMatchAny: ((checks['mustMatchAny'] as List?) ?? const []).cast<String>(),
-      mustNotMatch: ((checks['mustNotMatch'] as List?) ?? const []).cast<String>(),
+      mustMatchAny: ((checks['mustMatchAny'] as List?) ?? const [])
+          .cast<String>(),
+      mustNotMatch: ((checks['mustNotMatch'] as List?) ?? const [])
+          .cast<String>(),
     );
   }
 
-  String titleFor(bool arabic) => arabic && titleAr.isNotEmpty ? titleAr : title;
-  String promptFor(bool arabic) => arabic && promptAr.isNotEmpty ? promptAr : prompt;
+  String titleFor(bool arabic) =>
+      arabic && titleAr.isNotEmpty ? titleAr : title;
+  String promptFor(bool arabic) =>
+      arabic && promptAr.isNotEmpty ? promptAr : prompt;
   String hintFor(bool arabic) => arabic && hintAr.isNotEmpty ? hintAr : hint;
   String explanationFor(bool arabic) =>
       arabic && explanationAr.isNotEmpty ? explanationAr : explanation;

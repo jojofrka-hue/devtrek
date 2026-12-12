@@ -113,14 +113,15 @@ class _ConfettiPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint();
     for (final particle in particles) {
-      final local = ((progress - particle.delay) / (1 - particle.delay))
-          .clamp(0.0, 1.0);
+      final local = ((progress - particle.delay) / (1 - particle.delay)).clamp(
+        0.0,
+        1.0,
+      );
       if (local <= 0) continue;
 
       final dy = -40 + (size.height + 80) * local * particle.speed;
       final dx =
-          particle.x * size.width +
-          math.sin(local * 7 + particle.phase) * 26;
+          particle.x * size.width + math.sin(local * 7 + particle.phase) * 26;
 
       canvas.save();
       canvas.translate(dx, dy);
