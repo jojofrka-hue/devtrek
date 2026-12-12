@@ -13,11 +13,7 @@ void main() {
     setUp(() {
       store = MemoryStore();
       now = DateTime(2026, 1, 10, 8);
-      review = ReviewService(
-        store,
-        buildRepository(),
-        clock: () => now,
-      );
+      review = ReviewService(store, buildRepository(), clock: () => now);
     });
 
     test('wrong answers enter box 1 and are due immediately', () async {
@@ -30,19 +26,22 @@ void main() {
       expect(review.due().single.questionId, 'q1');
     });
 
-    test('a correct review promotes the card and schedules it in the future', () async {
-      await review.enqueueWrongAnswer('q1');
-      await review.scheduleReview(questionId: 'q1', correct: true);
+    test(
+      'a correct review promotes the card and schedules it in the future',
+      () async {
+        await review.enqueueWrongAnswer('q1');
+        await review.scheduleReview(questionId: 'q1', correct: true);
 
-      final card = review.cards['q1']!;
-      expect(card.box, 2);
-      expect(card.due, DateTime(2026, 1, 11));
-      expect(card.reviews, 1);
-      expect(review.dueCount, 0);
+        final card = review.cards['q1']!;
+        expect(card.box, 2);
+        expect(card.due, DateTime(2026, 1, 11));
+        expect(card.reviews, 1);
+        expect(review.dueCount, 0);
 
-      now = DateTime(2026, 1, 11, 8);
-      expect(review.dueCount, 1);
-    });
+        now = DateTime(2026, 1, 11, 8);
+        expect(review.dueCount, 1);
+      },
+    );
 
     test('box intervals follow 1, 3, 7 and 16 days', () async {
       await review.enqueueWrongAnswer('q1');
@@ -85,7 +84,11 @@ void main() {
       await review.enqueueWrongAnswer('q1');
       await review.scheduleReview(questionId: 'q1', correct: true);
 
-      final reloaded = ReviewService(store, buildRepository(), clock: () => now);
+      final reloaded = ReviewService(
+        store,
+        buildRepository(),
+        clock: () => now,
+      );
       await reloaded.load();
 
       expect(reloaded.cardCount, 1);
@@ -94,8 +97,7 @@ void main() {
     });
 
     test('cards tied to unknown questions are dropped on load', () async {
-      store.data['review.cards'] =
-          '[{"questionId":"ghost","courseId":"cpp","box":1,"due":"2026-01-10","reviews":0,"lapses":0}]';
+      store.data['review.cards'] = '[{"questionId":"ghost","courseId":"cpp","box":1,"due":"2026-01-10","reviews":0,"lapses":0}]';
 
       await review.load();
       expect(review.cardCount, 0);

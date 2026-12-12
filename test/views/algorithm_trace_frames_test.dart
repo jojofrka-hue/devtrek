@@ -59,44 +59,47 @@ void main() {
       expect(data.frames.every((frame) => frame.written.isEmpty), isTrue);
     });
 
-    test('bubble sort records comparisons and each separate swap assignment', () {
-      final data = AlgorithmTraceData.forPreset(TracePreset.bubbleSort);
-      var comparisons = 0;
-      var writes = 0;
-      for (var index = 1; index < data.frames.length; index++) {
-        final frame = data.frames[index];
-        final previous = data.frames[index - 1];
-        final statement = data.lines[frame.line! - 1].trim();
-        final j = frame.variables['j'];
-        if (statement == 'if (a[j] > a[j + 1]) {') {
-          comparisons++;
-          expect(frame.pointers.keys, [j, j! + 1]);
-          expect(frame.array, previous.array);
-        } else if (statement == 'temp = a[j];') {
-          expect(frame.variables['temp'], previous.array[j!]);
-          expect(frame.array, previous.array);
-        } else if (statement == 'a[j] = a[j + 1];') {
-          writes++;
-          expect(frame.array[j!], previous.array[j + 1]);
-          expect(frame.array[j], frame.array[j + 1]);
-          expect(frame.written, {j});
-          expect(frame.variables['temp'], previous.variables['temp']);
-        } else if (statement == 'a[j + 1] = temp;') {
-          writes++;
-          expect(frame.array[j! + 1], previous.variables['temp']);
-          expect(frame.written, {j + 1});
-        } else if (previous.array.isNotEmpty) {
-          expect(frame.array, previous.array);
-          expect(frame.written, isEmpty);
+    test(
+      'bubble sort records comparisons and each separate swap assignment',
+      () {
+        final data = AlgorithmTraceData.forPreset(TracePreset.bubbleSort);
+        var comparisons = 0;
+        var writes = 0;
+        for (var index = 1; index < data.frames.length; index++) {
+          final frame = data.frames[index];
+          final previous = data.frames[index - 1];
+          final statement = data.lines[frame.line! - 1].trim();
+          final j = frame.variables['j'];
+          if (statement == 'if (a[j] > a[j + 1]) {') {
+            comparisons++;
+            expect(frame.pointers.keys, [j, j! + 1]);
+            expect(frame.array, previous.array);
+          } else if (statement == 'temp = a[j];') {
+            expect(frame.variables['temp'], previous.array[j!]);
+            expect(frame.array, previous.array);
+          } else if (statement == 'a[j] = a[j + 1];') {
+            writes++;
+            expect(frame.array[j!], previous.array[j + 1]);
+            expect(frame.array[j], frame.array[j + 1]);
+            expect(frame.written, {j});
+            expect(frame.variables['temp'], previous.variables['temp']);
+          } else if (statement == 'a[j + 1] = temp;') {
+            writes++;
+            expect(frame.array[j! + 1], previous.variables['temp']);
+            expect(frame.written, {j + 1});
+          } else if (previous.array.isNotEmpty) {
+            expect(frame.array, previous.array);
+            expect(frame.written, isEmpty);
+          }
         }
-      }
-      expect(comparisons, 10);
-      expect(writes, 8);
-      expect(data.frames.last.array, [1, 2, 4, 5, 8]);
-      expect(data.frames.last.variables['i'], 4);
-      expect(data.frames.first.array, isEmpty);
-      expect(data.frames[1].array, [5, 1, 4, 2, 8]);
-    });
+        expect(comparisons, 10);
+        expect(writes, 8);
+        expect(data.frames.last.array, [1, 2, 4, 5, 8]);
+        expect(data.frames.last.variables['i'], 4);
+        expect(data.frames.first.array, isEmpty);
+        expect(data.frames[1].array, [5, 1, 4, 2, 8]);
+      },
+    );
 
     test('linear search skips mismatches and breaks at the matching index', () {
       final data = AlgorithmTraceData.forPreset(TracePreset.linearSearch);

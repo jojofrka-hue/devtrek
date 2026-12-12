@@ -10,8 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import '../helpers/fixtures.dart';
 import '../helpers/memory_store.dart';
 
-bool _isMet(String id, AchievementContext context) =>
-    achievementCatalog.firstWhere((entry) => entry.info.id == id).isMet(context);
+bool _isMet(String id, AchievementContext context) => achievementCatalog
+    .firstWhere((entry) => entry.info.id == id)
+    .isMet(context);
 
 AchievementContext _context({
   int completedLevels = 0,
@@ -81,13 +82,19 @@ void main() {
       final repo = buildRepository(
         courses: [
           buildCourse(
-            levels: [buildLevel(id: 'l1'), buildLevel(id: 'l2')],
+            levels: [
+              buildLevel(id: 'l1'),
+              buildLevel(id: 'l2'),
+            ],
           ),
         ],
       );
 
       expect(
-        _isMet('course_complete', _context(repository: repo, stars: {'cpp:0': 2})),
+        _isMet(
+          'course_complete',
+          _context(repository: repo, stars: {'cpp:0': 2}),
+        ),
         isFalse,
       );
       expect(

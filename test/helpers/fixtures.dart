@@ -21,10 +21,7 @@ Question choiceQuestion({
   explanationAr: 'لأن B هي الصحيحة.',
 );
 
-Level buildLevel({
-  String id = 'cpp-l1',
-  List<Question>? questions,
-}) => Level(
+Level buildLevel({String id = 'cpp-l1', List<Question>? questions}) => Level(
   id: id,
   title: 'Level 1',
   titleAr: 'المستوى الأول',
@@ -37,10 +34,7 @@ Level buildLevel({
   questions: questions ?? [choiceQuestion()],
 );
 
-Course buildCourse({
-  String id = 'cpp',
-  List<Level>? levels,
-}) => Course(
+Course buildCourse({String id = 'cpp', List<Level>? levels}) => Course(
   id: id,
   name: 'C++',
   subtitle: 'Learn C++',
@@ -50,9 +44,8 @@ Course buildCourse({
   levels: levels ?? [buildLevel()],
 );
 
-CourseRepository buildRepository({
-  List<Course>? courses,
-}) => CourseRepository.fromData(courses: courses ?? [buildCourse()]);
+CourseRepository buildRepository({List<Course>? courses}) =>
+    CourseRepository.fromData(courses: courses ?? [buildCourse()]);
 
 /// Two-option question used by the shell and layout tests.
 ///

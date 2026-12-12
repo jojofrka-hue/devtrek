@@ -39,7 +39,10 @@ void main() {
       for (final quiz in lesson.quiz) {
         expect(quiz.optionsEn.length, quiz.optionsAr.length);
         expect(quiz.optionsEn.length, greaterThanOrEqualTo(2));
-        expect(quiz.correctIndex, inInclusiveRange(0, quiz.optionsEn.length - 1));
+        expect(
+          quiz.correctIndex,
+          inInclusiveRange(0, quiz.optionsEn.length - 1),
+        );
         expect(quiz.questionEn, isNotEmpty);
         expect(quiz.questionAr, isNotEmpty);
         expect(quiz.explanationEn, isNotEmpty);

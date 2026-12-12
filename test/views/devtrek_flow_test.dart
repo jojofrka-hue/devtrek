@@ -68,8 +68,9 @@ void main() {
       tester,
       ListenableBuilder(
         listenable: services.profile,
-        builder: (context, _) =>
-            services.profile.onboarded ? buildShell() : const DevTrekOnboarding(),
+        builder: (context, _) => services.profile.onboarded
+            ? buildShell()
+            : const DevTrekOnboarding(),
       ),
     );
 

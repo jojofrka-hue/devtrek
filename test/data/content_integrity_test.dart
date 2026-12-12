@@ -14,25 +14,25 @@ Map<String, dynamic> _readJson(String path) =>
 ///
 /// Every asset file wraps its rows in a single named list, and reading it
 /// without the two casts each time keeps the groups below to one line.
-List<Map<String, dynamic>> _entries(
-  Map<String, dynamic> raw,
-  String field,
-) => ((raw[field] as List?) ?? const []).cast<Map<String, dynamic>>();
+List<Map<String, dynamic>> _entries(Map<String, dynamic> raw, String field) =>
+    ((raw[field] as List?) ?? const []).cast<Map<String, dynamic>>();
 
 /// Every question in the shipped content, flattened once so the checks below
 /// stay single loops instead of a course > level > question nest.
 List<Question> _allQuestions(List<Course> courses) => [
   for (final course in courses)
-    for (final level in course.levels)
-      ...level.questions,
+    for (final level in course.levels) ...level.questions,
 ];
 
 /// Type-specific invariants, dispatched per question so the caller keeps a flat
 /// loop over an already-flattened question list.
 void _checkQuestionBody(Question question) {
   if (question.type != QType.match) {
-    expect(question.options.length, greaterThanOrEqualTo(2),
-        reason: question.id);
+    expect(
+      question.options.length,
+      greaterThanOrEqualTo(2),
+      reason: question.id,
+    );
   }
   switch (question.type) {
     case QType.choice:
@@ -142,10 +142,10 @@ void main() {
 
   group('placement assets', () {
     test('placement questions parse with answers and explanations', () {
-      final questions =
-          _entries(_readJson(index['placement'] as String), 'questions')
-              .map(Question.fromJson)
-              .toList();
+      final questions = _entries(
+        _readJson(index['placement'] as String),
+        'questions',
+      ).map(Question.fromJson).toList();
 
       expect(questions.length, greaterThanOrEqualTo(5));
       for (final question in questions) {

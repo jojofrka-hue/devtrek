@@ -20,14 +20,17 @@ void main() {
       expect(StreakService.dayKeyFor(DateTime(2026, 11, 30)), '2026-11-30');
     });
 
-    test('first activity starts the streak, second activity same day is a no-op', () {
-      expect(streak.recordActivity(), isTrue);
-      expect(streak.current, 1);
-      expect(streak.activeToday, isTrue);
+    test(
+      'first activity starts the streak, second activity same day is a no-op',
+      () {
+        expect(streak.recordActivity(), isTrue);
+        expect(streak.current, 1);
+        expect(streak.activeToday, isTrue);
 
-      expect(streak.recordActivity(), isFalse);
-      expect(streak.current, 1);
-    });
+        expect(streak.recordActivity(), isFalse);
+        expect(streak.current, 1);
+      },
+    );
 
     test('consecutive days increase the streak and longest value', () {
       streak.recordActivity();

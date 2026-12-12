@@ -66,7 +66,10 @@ void main() {
 
       expect(question.type, QType.match);
       expect(question.pairs.length, 2);
-      expect(question.correctAnswerText(), 'int = whole number\nfloat = decimal');
+      expect(
+        question.correctAnswerText(),
+        'int = whole number\nfloat = decimal',
+      );
     });
   });
 }

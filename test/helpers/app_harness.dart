@@ -43,6 +43,18 @@ const Size tallViewport = Size(1000, 2200);
 CourseRepository emptyRepository() =>
     CourseRepository.fromData(courses: const []);
 
+/// Pins the window a test renders into and puts the real size back afterwards.
+///
+/// The desktop rail, the wide layouts and the overflow the tests look for are all
+/// width-dependent, and a size left behind would silently change the next test in
+/// the same file.
+void useViewport(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
 /// Services backed by an in-memory store. Call this from `setUp`.
 ///
 /// [repository] defaults to a single minimal course; tests that need a real
@@ -57,10 +69,8 @@ Future<AppServices> installServices({
 );
 
 /// A runner that can never find a toolchain, so no test shells out to gcc.
-CodeRunner noToolchainRunner() => CodeRunner(
-  pythonCandidates: const [],
-  cCandidates: const [],
-);
+CodeRunner noToolchainRunner() =>
+    CodeRunner(pythonCandidates: const [], cCandidates: const []);
 
 /// The app shell with every toolchain lookup disabled.
 ///
@@ -112,10 +122,7 @@ Future<void> pumpApp(
   Key? rootKey,
   TransitionBuilder? builder,
 }) async {
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.resetPhysicalSize);
-  addTearDown(tester.view.resetDevicePixelRatio);
+  useViewport(tester, size);
   await tester.pumpWidget(
     appRoot(
       services,

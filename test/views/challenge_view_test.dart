@@ -44,7 +44,9 @@ void main() {
 
   setUp(() async {
     services = await installServices(
-      repository: shortRepository([_course(_level([shortQuestion('q1')]))]),
+      repository: shortRepository([
+        _course(_level([shortQuestion('q1')])),
+      ]),
     );
   });
 

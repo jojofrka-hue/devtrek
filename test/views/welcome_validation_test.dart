@@ -124,15 +124,14 @@ void main() {
     ),
   );
 
+  /// Pumps a fully built widget (not just a home) so this file can drive the
+  /// onboarded/not-onboarded root switch itself.
   Future<void> pump(
     WidgetTester tester,
     Widget widget, {
     double width = 1280,
   }) async {
-    tester.view.physicalSize = Size(width, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    useViewport(tester, Size(width, 900));
     await tester.pumpWidget(widget);
     await tester.pumpAndSettle();
   }
@@ -153,6 +152,31 @@ void main() {
 
   Finder startButton = find.byKey(const ValueKey('onboarding-start'));
   Finder nameField = find.byKey(const ValueKey('onboarding-name'));
+
+  /// Services over a preferences store that starts completely empty, plus that
+  /// store, so a test can also read back what the welcome screen persisted.
+  Future<(AppServices, SharedPreferences)> freshPrefsServices() async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    return (await installServices(store: PrefsStore(prefs)), prefs);
+  }
+
+  /// Puts the profile into the onboarded state without going through the form,
+  /// for the tests that begin on the dashboard or inside settings.
+  ///
+  /// `placementScore: -1` is the stored "never placed" value and the empty
+  /// strings are what skipping those two questions leaves behind, matching
+  /// `ProfileService.completeOnboarding`.
+  Future<void> onboardInFrench(AppServices services, String name) async {
+    await services.settings.setLanguage('fr');
+    await services.profile.completeOnboarding(
+      name: name,
+      experience: '',
+      goal: '',
+      favoriteCourse: 'c',
+      placementScore: -1,
+    );
+  }
 
   /// Walks the welcome form in [code] and checks the write reached disk.
   Future<void> completeOnboarding(
@@ -221,10 +245,7 @@ void main() {
     required String name,
   }) async {
     await prefs.reload();
-    final restored = await AppServices.create(
-      store: PrefsStore(prefs),
-      repository: buildRepository(),
-    );
+    final restored = await installServices(store: PrefsStore(prefs));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(app(restored, scale: scale));
     await tester.pumpAndSettle();
@@ -248,12 +269,7 @@ void main() {
       testWidgets('$code onboarding and persisted Dashboard at $width', (
         tester,
       ) async {
-        SharedPreferences.setMockInitialValues({});
-        final prefs = await SharedPreferences.getInstance();
-        final services = await AppServices.create(
-          store: PrefsStore(prefs),
-          repository: buildRepository(),
-        );
+        final (services, prefs) = await freshPrefsServices();
         await pump(tester, app(services, scale: 1.2), width: width);
         final name = code == 'ar' ? 'سارة أحمد' : 'Émilie Martin';
         await completeOnboarding(
@@ -272,22 +288,13 @@ void main() {
   testWidgets('language preview preserves name without finishing onboarding', (
     tester,
   ) async {
-    final services = await AppServices.create(
-      store: MemoryStore(),
-      repository: buildRepository(),
-    );
+    final services = await installServices(store: MemoryStore());
     await pump(tester, app(services));
-    await tester.enterText(
-      find.byKey(const ValueKey('onboarding-name')),
-      'Ada Lovelace',
-    );
+    await tester.enterText(nameField, 'Ada Lovelace');
     for (final code in ['ar', 'fr', 'en']) {
       await chooseLanguage(tester, code);
       expect(
-        tester
-            .widget<TextField>(find.byKey(const ValueKey('onboarding-name')))
-            .controller!
-            .text,
+        tester.widget<TextField>(nameField).controller!.text,
         'Ada Lovelace',
       );
       expect(services.profile.onboarded, isFalse);
@@ -299,30 +306,19 @@ void main() {
     tester,
   ) async {
     final store = FailingStore();
-    final services = await AppServices.create(
-      store: store,
-      repository: buildRepository(),
-    );
+    final services = await installServices(store: store);
     await pump(tester, app(services));
-    await tester.enterText(
-      find.byKey(const ValueKey('onboarding-name')),
-      'Retry User',
-    );
+    await tester.enterText(nameField, 'Retry User');
     await chooseLanguage(tester, 'fr');
-    await tap(tester, find.byKey(const ValueKey('onboarding-start')));
+    await tap(tester, startButton);
     expect(services.profile.onboarded, isFalse);
     expect(
       find.text(const AppStrings('fr').t('saveProfileError')),
       findsOneWidget,
     );
-    expect(
-      tester
-          .widget<FilledButton>(find.byKey(const ValueKey('onboarding-start')))
-          .onPressed,
-      isNotNull,
-    );
+    expect(tester.widget<FilledButton>(startButton).onPressed, isNotNull);
     store.fail = false;
-    await tap(tester, find.byKey(const ValueKey('onboarding-start')));
+    await tap(tester, startButton);
     expect(store.getString('settings.language'), 'fr');
     expect(services.profile.onboarded, isTrue);
   });
@@ -331,29 +327,19 @@ void main() {
     tester,
   ) async {
     final store = DelayedStore();
-    final services = await AppServices.create(
-      store: store,
-      repository: buildRepository(),
-    );
+    final services = await installServices(store: store);
     await pump(tester, app(services));
-    await tester.enterText(
-      find.byKey(const ValueKey('onboarding-name')),
-      'Pending User',
-    );
+    await tester.enterText(nameField, 'Pending User');
     await chooseLanguage(tester, 'fr');
-    final button = find.byKey(const ValueKey('onboarding-start'));
-    await tester.ensureVisible(button);
+    // Only a single pump here: settling would await the blocked write and the
+    // pending state this test exists to observe would already be gone.
+    await tester.ensureVisible(startButton);
     await tester.pumpAndSettle();
-    await tester.tap(button);
+    await tester.tap(startButton);
     await tester.pump();
-    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(tester.widget<FilledButton>(startButton).onPressed, isNull);
     expect(find.byType(HomeView), findsNothing);
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const ValueKey('onboarding-name')))
-          .enabled,
-      isFalse,
-    );
+    expect(tester.widget<TextField>(nameField).enabled, isFalse);
     store.ready.complete();
     await tester.pumpAndSettle();
     expect(find.byType(HomeView), findsOneWidget);
@@ -362,20 +348,8 @@ void main() {
   testWidgets('Settings has no language picker and reset returns to welcome', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    final services = await AppServices.create(
-      store: PrefsStore(prefs),
-      repository: buildRepository(),
-    );
-    await services.settings.setLanguage('fr');
-    await services.profile.completeOnboarding(
-      name: 'Saved User',
-      experience: '',
-      goal: '',
-      favoriteCourse: 'c',
-      placementScore: -1,
-    );
+    final (services, prefs) = await freshPrefsServices();
+    await onboardInFrench(services, 'Saved User');
     await pump(tester, app(services));
     await tap(tester, find.byIcon(Icons.settings_outlined).first);
     const s = AppStrings('fr');
@@ -408,10 +382,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await prefs.reload();
-    final restored = await AppServices.create(
-      store: PrefsStore(prefs),
-      repository: buildRepository(),
-    );
+    final restored = await installServices(store: PrefsStore(prefs));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(app(restored));
     await tester.pumpAndSettle();
@@ -427,10 +398,7 @@ void main() {
       await store.setBool('onboarded', true);
       await store.setString('userName', '   ');
       await store.setString('settings.language', 'fr');
-      final services = await AppServices.create(
-        store: store,
-        repository: buildRepository(),
-      );
+      final services = await installServices(store: store);
       await pump(tester, CodingQuestApp(services: services));
       expect(find.byType(DevTrekOnboarding), findsOneWidget);
       expect(
@@ -448,18 +416,8 @@ void main() {
   testWidgets('long names and course/tool navigation still work', (
     tester,
   ) async {
-    final services = await AppServices.create(
-      store: MemoryStore(),
-      repository: buildRepository(),
-    );
-    await services.settings.setLanguage('fr');
-    await services.profile.completeOnboarding(
-      name: List.filled(12, 'Émilie').join(' '),
-      experience: '',
-      goal: '',
-      favoriteCourse: 'c',
-      placementScore: -1,
-    );
+    final services = await installServices(store: MemoryStore());
+    await onboardInFrench(services, List.filled(12, 'Émilie').join(' '));
     await pump(tester, app(services, scale: 1.2), width: 360);
     expect(find.textContaining('Bienvenue, Émilie'), findsOneWidget);
     expect(tester.takeException(), isNull);

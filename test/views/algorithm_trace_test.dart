@@ -37,10 +37,7 @@ void main() {
     MediaQuery(
       data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
       child: const Scaffold(
-        body: Padding(
-          padding: EdgeInsets.all(16),
-          child: AlgorithmTrace(),
-        ),
+        body: Padding(padding: EdgeInsets.all(16), child: AlgorithmTrace()),
       ),
     ),
     size: size,
