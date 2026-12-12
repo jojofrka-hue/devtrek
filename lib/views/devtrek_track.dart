@@ -9,6 +9,11 @@ import '../theme/app_theme.dart';
 const devTrekBrand = 'DevTrek';
 const devTrekVersion = 'v1.0.0';
 
+/// Progress for the Structure Machine track is stored under this synthetic
+/// course id: its lessons ship with the app and have no [Course] row of their
+/// own, so they need an id that cannot collide with a real course id.
+const machineCourseId = 'machine';
+
 enum DevTrekTrack { c, python, machine, cpp, java, javascript }
 
 extension DevTrekTrackX on DevTrekTrack {
