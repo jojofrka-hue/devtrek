@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
+import '../machine_structure/cpu_emulator.dart';
 import '../theme/app_theme.dart';
 import 'desktop_theme.dart';
 import 'fx.dart';
@@ -10,8 +11,9 @@ import 'fx.dart';
 /// A tiny, hand-built CPU emulator for the Structure Machine track.
 ///
 /// Learners write a small assembly program and watch the fetch–decode–execute
-/// cycle move through registers (R0–R3 + PC) and 16 memory cells. No external
-/// packages: the assembler, the virtual machine and every animation are here.
+/// cycle move through registers (R0–R3 + PC) and 16 memory cells. The machine
+/// and its assembler live in `machine_structure/cpu_emulator.dart`; this view
+/// owns the run controls, the trace log and every animation.
 class RegisterTracker extends StatefulWidget {
   const RegisterTracker({super.key});
 
@@ -19,217 +21,12 @@ class RegisterTracker extends StatefulWidget {
   State<RegisterTracker> createState() => _RegisterTrackerState();
 }
 
-const int _registerCount = 4;
-const int _memorySize = 16;
-const int _maxSteps = 500;
-
-class _Sample {
-  const _Sample(this.nameEn, this.nameAr, this.code);
-  final String nameEn;
-  final String nameAr;
-  final String code;
-}
-
-const List<_Sample> _samples = [
-  _Sample('Arithmetic', 'حساب', '''
-; Add two numbers, store the result
-MOV R0, 5
-MOV R1, 7
-ADD R0, R1
-STORE R0, [0]
-LOAD R2, [0]
-HALT
-'''),
-  _Sample('Memory copy', 'نسخ الذاكرة', '''
-; Copy memory[0] into memory[1]
-MOV R0, 42
-STORE R0, [0]
-LOAD R1, [0]
-STORE R1, [1]
-HALT
-'''),
-  _Sample('Countdown loop', 'حلقة عد تنازلي', '''
-; Count R0 down to zero
-MOV R0, 3
-loop:
-DEC R0
-JZ R0, done
-JMP loop
-done:
-HALT
-'''),
-];
-
-class _Instr {
-  const _Instr(this.op, this.args, this.text, this.srcLine);
-  final String op;
-  final List<String> args;
-  final String text;
-  final int srcLine;
-}
-
-class _Program {
-  const _Program(this.code, this.labels, this.error);
-  final List<_Instr> code;
-  final Map<String, int> labels;
-  final String? error;
-}
-
-class _Cpu {
-  List<int> regs = List<int>.filled(_registerCount, 0);
-  List<int> memory = List<int>.filled(_memorySize, 0);
-  int pc = 0;
-  int steps = 0;
-  bool halted = false;
-  String? error;
-}
-
-int? _regIndex(String token) {
-  final match = RegExp(r'^[Rr]([0-3])$').firstMatch(token.trim());
-  return match == null ? null : int.parse(match.group(1)!);
-}
-
-int? _memAddr(String token) {
-  final match = RegExp(r'^\[\s*(\d+)\s*\]$').firstMatch(token.trim());
-  if (match == null) return null;
-  final addr = int.parse(match.group(1)!);
-  return addr >= 0 && addr < _memorySize ? addr : null;
-}
-
-int? _immediate(String token) => int.tryParse(token.trim());
-
-/// Drops a `;`/`#` comment and the surrounding whitespace.
-String _stripComment(String line) {
-  final commentAt = line.indexOf(RegExp(r'[;#]'));
-  if (commentAt >= 0) return line.substring(0, commentAt).trim();
-  return line.trim();
-}
-
-/// Peels a leading `name:` off a line and records where it points.
-///
-/// The whole assembly fails when a label is malformed or repeated: a jump to a
-/// silently wrong address would corrupt the trace the learner is meant to read.
-({String rest, String? error}) _readLabel(
-  String line,
-  Map<String, int> labels, {
-  required int at,
-  required int lineNumber,
-}) {
-  final colon = line.indexOf(':');
-  if (colon < 0) return (rest: line, error: null);
-  final label = line.substring(0, colon).trim();
-  if (!RegExp(r'^[A-Za-z_]\w*$').hasMatch(label)) {
-    return (rest: line, error: 'Invalid label on line $lineNumber');
-  }
-  if (labels.containsKey(label)) {
-    return (rest: line, error: 'Duplicate label "$label"');
-  }
-  labels[label] = at;
-  return (rest: line.substring(colon + 1).trim(), error: null);
-}
-
-/// Turns `OP a, [b]` into an instruction whose `text` is the canonical form the
-/// listing and the trace both show, so they can never disagree.
-_Instr _toInstruction(String line, int srcLine) {
-  final tokens = line
-      .split(RegExp(r'[\s,]+'))
-      .where((t) => t.isNotEmpty)
-      .toList();
-  final op = tokens.first.toUpperCase();
-  final args = tokens.sublist(1);
-  return _Instr(op, args, ([op, ...args]).join(' '), srcLine);
-}
-
-_Program _assemble(String source) {
-  final code = <_Instr>[];
-  final labels = <String, int>{};
-  final lines = source.split('\n');
-  for (var li = 0; li < lines.length; li++) {
-    var line = _stripComment(lines[li]);
-    if (line.isEmpty) continue;
-
-    final (:rest, :error) = _readLabel(
-      line,
-      labels,
-      at: code.length,
-      lineNumber: li + 1,
-    );
-    if (error != null) return _Program(const [], const {}, error);
-    line = rest;
-    if (line.isEmpty) continue;
-
-    code.add(_toInstruction(line, li + 1));
-  }
-
-  for (final instr in code) {
-    final problem = _validate(instr, labels, code.length);
-    if (problem != null) {
-      return _Program(
-        const [],
-        const {},
-        'Line ${instr.srcLine}: ${instr.op} $problem',
-      );
-    }
-  }
-  return _Program(code, labels, null);
-}
-
-String? _validate(_Instr instr, Map<String, int> labels, int n) {
-  bool isReg(String t) => _regIndex(t) != null;
-  bool isVal(String t) => isReg(t) || _immediate(t) != null;
-  bool isMem(String t) => _memAddr(t) != null;
-  bool isTarget(String t) {
-    if (labels.containsKey(t)) return true;
-    final v = _immediate(t);
-    return v != null && v >= 0 && v <= n;
-  }
-
-  switch (instr.op) {
-    case 'MOV':
-    case 'ADD':
-    case 'SUB':
-      if (instr.args.length != 2) return 'expects 2 operands';
-      if (!isReg(instr.args[0])) return 'first operand must be a register';
-      if (!isVal(instr.args[1])) {
-        return 'second operand must be a register or number';
-      }
-      return null;
-    case 'LOAD':
-    case 'STORE':
-      if (instr.args.length != 2) return 'expects 2 operands';
-      if (!isReg(instr.args[0])) return 'first operand must be a register';
-      if (!isMem(instr.args[1])) {
-        return 'second operand must be memory like [0]';
-      }
-      return null;
-    case 'INC':
-    case 'DEC':
-      if (instr.args.length != 1) return 'expects 1 register';
-      if (!isReg(instr.args[0])) return 'operand must be a register';
-      return null;
-    case 'JMP':
-      if (instr.args.length != 1) return 'expects a label or line';
-      if (!isTarget(instr.args[0])) return 'unknown jump target';
-      return null;
-    case 'JZ':
-      if (instr.args.length != 2) return 'expects a register and a target';
-      if (!isReg(instr.args[0])) return 'first operand must be a register';
-      if (!isTarget(instr.args[1])) return 'unknown jump target';
-      return null;
-    case 'HALT':
-      if (instr.args.isNotEmpty) return 'expects no operands';
-      return null;
-    default:
-      return 'is not a known instruction';
-  }
-}
-
 class _RegisterTrackerState extends State<RegisterTracker> {
   late final TextEditingController _src = TextEditingController(
-    text: _samples.first.code,
+    text: cpuSamples.first.code,
   );
-  _Program _program = const _Program([], {}, null);
-  final _Cpu _cpu = _Cpu();
+  AssembledProgram _program = const AssembledProgram([], {}, null);
+  final Cpu _cpu = Cpu();
   final List<String> _log = [];
   Timer? _runner;
   int? _flashReg;
@@ -239,7 +36,7 @@ class _RegisterTrackerState extends State<RegisterTracker> {
   @override
   void initState() {
     super.initState();
-    _program = _assemble(_src.text);
+    _program = assembleProgram(_src.text);
   }
 
   @override
@@ -260,13 +57,7 @@ class _RegisterTrackerState extends State<RegisterTracker> {
   void _resetVm() {
     _runner?.cancel();
     _runner = null;
-    _cpu
-      ..regs = List<int>.filled(_registerCount, 0)
-      ..memory = List<int>.filled(_memorySize, 0)
-      ..pc = 0
-      ..steps = 0
-      ..halted = false
-      ..error = null;
+    _cpu.reset();
     _log.clear();
     _flashReg = null;
     _flashMem = null;
@@ -274,7 +65,7 @@ class _RegisterTrackerState extends State<RegisterTracker> {
 
   void _reparse() {
     setState(() {
-      _program = _assemble(_src.text);
+      _program = assembleProgram(_src.text);
       _resetVm();
     });
   }
@@ -282,8 +73,8 @@ class _RegisterTrackerState extends State<RegisterTracker> {
   void _loadSample(int index) {
     setState(() {
       _sampleIndex = index;
-      _src.text = _samples[index].code;
-      _program = _assemble(_src.text);
+      _src.text = cpuSamples[index].code;
+      _program = assembleProgram(_src.text);
       _resetVm();
     });
   }
@@ -293,13 +84,13 @@ class _RegisterTrackerState extends State<RegisterTracker> {
   }
 
   int _valueOf(String token) {
-    final reg = _regIndex(token);
-    return reg != null ? _cpu.regs[reg] : _immediate(token)!;
+    final reg = regIndexOf(token);
+    return reg != null ? _cpu.regs[reg] : immediateOf(token)!;
   }
 
   int _targetOf(String token) {
     final byLabel = _program.labels[token];
-    return byLabel ?? _immediate(token)!;
+    return byLabel ?? immediateOf(token)!;
   }
 
   /// Executes a single instruction, mutating [_cpu] and appending a trace line.
@@ -326,17 +117,17 @@ class _RegisterTrackerState extends State<RegisterTracker> {
   /// PC to continue from. Only the machine's operands are touched here; the
   /// step counter, the flash marks and the halt guards stay with the caller so
   /// every opcode is bookkept the same way.
-  ({String effect, int nextPc}) _execute(_Instr instr) {
+  ({String effect, int nextPc}) _execute(CpuInstruction instr) {
     final fallThrough = _cpu.pc + 1;
     switch (instr.op) {
       case 'MOV':
-        final r = _regIndex(instr.args[0])!;
+        final r = regIndexOf(instr.args[0])!;
         _cpu.regs[r] = _valueOf(instr.args[1]);
         _flashReg = r;
         return (effect: 'R$r = ${_cpu.regs[r]}', nextPc: fallThrough);
       case 'LOAD':
-        final r = _regIndex(instr.args[0])!;
-        final addr = _memAddr(instr.args[1])!;
+        final r = regIndexOf(instr.args[0])!;
+        final addr = memAddrOf(instr.args[1])!;
         _cpu.regs[r] = _cpu.memory[addr];
         _flashReg = r;
         _flashMem = addr;
@@ -345,8 +136,8 @@ class _RegisterTrackerState extends State<RegisterTracker> {
           nextPc: fallThrough,
         );
       case 'STORE':
-        final r = _regIndex(instr.args[0])!;
-        final addr = _memAddr(instr.args[1])!;
+        final r = regIndexOf(instr.args[0])!;
+        final addr = memAddrOf(instr.args[1])!;
         _cpu.memory[addr] = _cpu.regs[r];
         _flashMem = addr;
         return (
@@ -375,18 +166,18 @@ class _RegisterTrackerState extends State<RegisterTracker> {
 
   /// ADD/SUB and INC/DEC are the same register write with opposite signs.
   ({String effect, int nextPc}) _accumulate(
-    _Instr instr,
+    CpuInstruction instr,
     int nextPc,
     int delta,
   ) {
-    final r = _regIndex(instr.args[0])!;
+    final r = regIndexOf(instr.args[0])!;
     _cpu.regs[r] += delta;
     _flashReg = r;
     return (effect: 'R$r = ${_cpu.regs[r]}', nextPc: nextPc);
   }
 
-  ({String effect, int nextPc}) _jumpIfZero(_Instr instr, int nextPc) {
-    final r = _regIndex(instr.args[0])!;
+  ({String effect, int nextPc}) _jumpIfZero(CpuInstruction instr, int nextPc) {
+    final r = regIndexOf(instr.args[0])!;
     if (_cpu.regs[r] != 0) {
       return (effect: 'R$r = ${_cpu.regs[r]} ≠ 0 → no jump', nextPc: nextPc);
     }
@@ -397,8 +188,8 @@ class _RegisterTrackerState extends State<RegisterTracker> {
   /// Two stops a learner cannot impose on their own program: a loop that runs
   /// forever, and a PC that walks off the end of the listing.
   void _applyRunawayGuards() {
-    if (_cpu.steps >= _maxSteps && !_cpu.halted && _cpu.error == null) {
-      _cpu.error = 'Stopped after $_maxSteps steps (possible infinite loop)';
+    if (_cpu.steps >= cpuMaxSteps && !_cpu.halted && _cpu.error == null) {
+      _cpu.error = 'Stopped after $cpuMaxSteps steps (possible infinite loop)';
     }
     if (!_cpu.halted && _cpu.pc >= _program.code.length && _cpu.error == null) {
       _cpu.halted = true;
@@ -425,7 +216,7 @@ class _RegisterTrackerState extends State<RegisterTracker> {
       timer.cancel();
       return;
     }
-    if (_cpu.halted || _cpu.error != null || _cpu.steps >= _maxSteps) {
+    if (_cpu.halted || _cpu.error != null || _cpu.steps >= cpuMaxSteps) {
       timer.cancel();
       setState(() => _runner = null);
       return;
@@ -531,7 +322,7 @@ class _RegisterTrackerState extends State<RegisterTracker> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (var i = 0; i < _samples.length; i++)
+            for (var i = 0; i < cpuSamples.length; i++)
               _sampleChip(i, ar, palette),
           ],
         ),
@@ -593,7 +384,7 @@ class _RegisterTrackerState extends State<RegisterTracker> {
             ),
           ),
           child: Text(
-            ar ? _samples[index].nameAr : _samples[index].nameEn,
+            ar ? cpuSamples[index].nameAr : cpuSamples[index].nameEn,
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
@@ -695,7 +486,7 @@ class _RegisterTrackerState extends State<RegisterTracker> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (var r = 0; r < _registerCount; r++)
+            for (var r = 0; r < cpuRegisterCount; r++)
               _regCell('R$r', _cpu.regs[r], _flashReg == r, blue, palette),
             _regCell('PC', _cpu.pc, false, purple, palette),
           ],
@@ -707,7 +498,7 @@ class _RegisterTrackerState extends State<RegisterTracker> {
           spacing: 6,
           runSpacing: 6,
           children: [
-            for (var a = 0; a < _memorySize; a++)
+            for (var a = 0; a < cpuMemorySize; a++)
               _memCell(a, _cpu.memory[a], _flashMem == a, palette),
           ],
         ),
