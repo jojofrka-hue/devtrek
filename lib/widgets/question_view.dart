@@ -4,6 +4,7 @@ import '../models/question.dart';
 import '../theme/app_theme.dart';
 import '../views/desktop_theme.dart';
 import 'common.dart';
+import 'question_boards.dart';
 
 /// Renders one activity (choice / order / match) and owns the answer state.
 /// The parent calls [QuestionViewState.evaluate] when the learner presses CHECK.
@@ -198,9 +199,27 @@ class QuestionViewState extends State<QuestionView> {
         if (q.type == QType.choice)
           for (var i = 0; i < q.options.length; i++) _optionTile(i)
         else if (q.type == QType.order)
-          _buildOrder()
+          OrderBoard(
+            options: q.options,
+            bank: _bank,
+            placed: _placed,
+            checked: _checked,
+            wasCorrect: _wasCorrect,
+            arabic: widget.arabic,
+            onPlace: (i) => _touch(() => _placed.add(i)),
+            onRemove: (i) => _touch(() => _placed.remove(i)),
+          )
         else
-          _buildMatch(),
+          MatchBoard(
+            pairs: q.pairs,
+            rightOrder: _rightOrder,
+            assign: _assign,
+            matchLeft: _matchLeft,
+            checked: _checked,
+            arabic: widget.arabic,
+            onSelectLeft: (i) => _touch(() => _matchLeft = i),
+            onAssign: _assignTo,
+          ),
       ],
     );
   }
@@ -212,20 +231,12 @@ class QuestionViewState extends State<QuestionView> {
   ({Color border, Color fill}) _optionState(DesktopPalette palette, int index) {
     final isSelected = _selected == index;
     if (_checked) {
-      if (index == question.answer) return _tinted(palette, green);
-      if (isSelected) return _tinted(palette, red);
-      return _neutral(palette);
+      if (index == question.answer) return tinted(palette, green);
+      if (isSelected) return tinted(palette, red);
+      return neutralTint(palette);
     }
-    return isSelected ? _tinted(palette, blue) : _neutral(palette);
+    return isSelected ? tinted(palette, blue) : neutralTint(palette);
   }
-
-  ({Color border, Color fill}) _neutral(DesktopPalette palette) =>
-      (border: palette.cardBorder, fill: palette.card);
-
-  ({Color border, Color fill}) _tinted(DesktopPalette palette, Color color) => (
-    border: color,
-    fill: Color.alphaBlend(color.withValues(alpha: 0.15), palette.card),
-  );
 
   Widget _optionTile(int index) {
     final palette = desktopPalette(context);
@@ -259,237 +270,6 @@ class QuestionViewState extends State<QuestionView> {
   void _touch(VoidCallback change) {
     setState(change);
     widget.onChanged?.call();
-  }
-
-  Widget _chip(String text, {VoidCallback? onTap}) {
-    final palette = desktopPalette(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: palette.card,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: palette.cardBorder, width: 2),
-        ),
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontSize: 15.5,
-            fontWeight: FontWeight.bold,
-            fontFamily: 'monospace',
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Wraps [change] so every tile becomes inert once the answer is checked.
-  VoidCallback? _tap(void Function() change) =>
-      _checked ? null : () => _touch(change);
-
-  Widget _hint(String text, DesktopPalette palette) =>
-      Text(text, style: TextStyle(color: palette.subtle));
-
-  Widget _buildOrder() {
-    final palette = desktopPalette(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _hint(
-          widget.arabic
-              ? 'اضغط القطع بالترتيب الصحيح.'
-              : 'Tap the pieces in the correct order.',
-          palette,
-        ),
-        const SizedBox(height: 12),
-        _placedArea(palette),
-        const SizedBox(height: 22),
-        _bankArea(palette),
-      ],
-    );
-  }
-
-  /// The drop zone, tinted green or red once the answer is checked.
-  Widget _placedArea(DesktopPalette palette) {
-    final area = _checked
-        ? _tinted(palette, _wasCorrect ? green : red)
-        : (border: palette.cardBorder, fill: palette.track);
-    return Container(
-      width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 80),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: area.fill,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: area.border, width: 2),
-      ),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final index in _placed)
-            _chip(
-              question.options[index],
-              onTap: _tap(() => _placed.remove(index)),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _bankArea(DesktopPalette palette) {
-    // Set lookup keeps the "still in the bank?" filter linear overall.
-    final placed = _placed.toSet();
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final index in _bank)
-          if (!placed.contains(index))
-            _chip(
-              question.options[index],
-              onTap: _tap(() => _placed.add(index)),
-            ),
-      ],
-    );
-  }
-
-  Widget _buildMatch() {
-    final palette = desktopPalette(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _hint(
-          widget.arabic
-              ? 'اضغط عنصراً في اليسار ثم شريكه في اليمين.'
-              : 'Tap an item on the left, then its partner on the right.',
-          palette,
-        ),
-        const SizedBox(height: 12),
-        _matchColumns(),
-      ],
-    );
-  }
-
-  Widget _matchColumns() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            children: [
-              for (var i = 0; i < question.pairs.length; i++) _matchLeftTile(i),
-            ],
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            children: [for (final j in _rightOrder) _matchRightTile(j)],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _matchTile(
-    String text,
-    Color border,
-    Color fill,
-    VoidCallback? onTap, {
-    bool mono = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Container(
-          height: 76,
-          width: double.infinity,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: border, width: 2),
-          ),
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.bold,
-              fontFamily: mono ? 'monospace' : null,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Each matched pair keeps its own hue so the two columns read as linked.
-  Color _pairColor(int index) => pairColors[index % pairColors.length];
-
-  ({Color border, Color fill}) _matchLeftState(
-    DesktopPalette palette,
-    int index,
-  ) {
-    final assigned = _assign.containsKey(index);
-    if (_checked && assigned) {
-      return _tinted(palette, _assign[index] == index ? green : red);
-    }
-    if (_matchLeft == index) return _tinted(palette, blue);
-    if (assigned) return _tinted(palette, _pairColor(index));
-    return _neutral(palette);
-  }
-
-  Widget _matchLeftTile(int index) {
-    final palette = desktopPalette(context);
-    final state = _matchLeftState(palette, index);
-    return _matchTile(
-      question.pairs[index][0],
-      state.border,
-      state.fill,
-      _tap(() => _matchLeft = index),
-      mono: true,
-    );
-  }
-
-  /// The left tile paired with [rightIndex], or null when it is still free.
-  ///
-  /// Assigning a partner first evicts any previous owner of that right index,
-  /// so at most one left tile can claim it.
-  int? _ownerOf(int rightIndex) {
-    for (final entry in _assign.entries) {
-      if (entry.value == rightIndex) return entry.key;
-    }
-    return null;
-  }
-
-  ({Color border, Color fill}) _matchRightState(
-    DesktopPalette palette,
-    int? owner,
-    int index,
-  ) {
-    if (owner == null) return _neutral(palette);
-    if (_checked) return _tinted(palette, owner == index ? green : red);
-    return _tinted(palette, _pairColor(owner));
-  }
-
-  Widget _matchRightTile(int index) {
-    final palette = desktopPalette(context);
-    final state = _matchRightState(palette, _ownerOf(index), index);
-    return _matchTile(
-      question.pairs[index][1],
-      state.border,
-      state.fill,
-      _checked ? null : () => _assignTo(index),
-    );
   }
 
   /// A right tile only accepts a partner while one is pending on the left.
