@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../machine_structure/cpu_emulator.dart';
 import '../theme/app_theme.dart';
-import 'desktop_theme.dart';
-import 'fx.dart';
+import 'register_tracker_editor.dart';
+import 'register_tracker_help.dart';
+import 'register_tracker_state_view.dart';
 
 /// A tiny, hand-built CPU emulator for the Structure Machine track.
 ///
@@ -229,81 +230,6 @@ class _RegisterTrackerState extends State<RegisterTracker> {
     setState(() => _runner = null);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final ar = context.s.isArabic;
-    final palette = desktopPalette(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _header(ar, palette),
-        const SizedBox(height: 12),
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(flex: 5, child: _editorColumn(ar, palette)),
-              const SizedBox(width: 16),
-              Expanded(flex: 6, child: _stateColumn(ar, palette)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        _logPanel(ar, palette),
-      ],
-    );
-  }
-
-  Widget _header(bool ar, DesktopPalette palette) {
-    return Row(
-      children: [
-        Icon(Icons.memory_rounded, color: blue, size: 22),
-        const SizedBox(width: 10),
-        Text(
-          ar
-              ? 'محاكي المعالج وتتبع المسجلات'
-              : 'CPU Emulator & Register Tracker',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(width: 12),
-        _statusChip(ar, palette),
-        const Spacer(),
-        IconButton(
-          tooltip: ar ? 'تعليمات' : 'Instruction set',
-          onPressed: () => _showHelp(ar),
-          icon: Icon(Icons.help_outline_rounded, color: palette.subtle),
-        ),
-      ],
-    );
-  }
-
-  Widget _statusChip(bool ar, DesktopPalette palette) {
-    final (:label, :color) = _status(ar);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.6)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.circle, size: 9, color: color),
-          const SizedBox(width: 6),
-          Text(
-            '$label · ${_cpu.steps} ${ar ? 'خطوة' : 'steps'}',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// Worst state wins: an error is more urgent than a timer still ticking.
   ({String label, Color color}) _status(bool ar) {
     if (_program.error != null || _cpu.error != null) {
@@ -314,537 +240,59 @@ class _RegisterTrackerState extends State<RegisterTracker> {
     return (label: ar ? 'جاهز' : 'READY', color: blue);
   }
 
-  Widget _editorColumn(bool ar, DesktopPalette palette) {
+  @override
+  Widget build(BuildContext context) {
+    final ar = context.s.isArabic;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (var i = 0; i < cpuSamples.length; i++)
-              _sampleChip(i, ar, palette),
-          ],
+        TrackerHeader(
+          status: _status(ar),
+          steps: _cpu.steps,
+          onHelp: () => showInstructionHelp(context, ar),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Expanded(
-          child: Container(
-            decoration: BoxDecoration(
-              color: palette.sidebar,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: palette.cardBorder, width: 1.5),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: TextField(
-              controller: _src,
-              onChanged: (_) => _reparse(),
-              maxLines: null,
-              expands: true,
-              textAlignVertical: TextAlignVertical.top,
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 13.5,
-                height: 1.5,
-              ),
-              decoration: const InputDecoration(
-                border: InputBorder.none,
-                isCollapsed: true,
-              ),
-            ),
-          ),
-        ),
-        if (_program.error != null) ...[
-          const SizedBox(height: 8),
-          _errorBanner(_program.error!),
-        ],
-        const SizedBox(height: 10),
-        _controls(ar, palette),
-      ],
-    );
-  }
-
-  Widget _sampleChip(int index, bool ar, DesktopPalette palette) {
-    final selected = index == _sampleIndex;
-    return HoverScale(
-      hoverScale: 1.05,
-      glow: blue,
-      radius: 10,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => _loadSample(index),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            color: selected ? blue.withValues(alpha: 0.16) : palette.card,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: selected ? blue : palette.cardBorder,
-              width: 1.5,
-            ),
-          ),
-          child: Text(
-            ar ? cpuSamples[index].nameAr : cpuSamples[index].nameEn,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: selected ? blue : palette.subtle,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _controls(bool ar, DesktopPalette palette) {
-    return Row(
-      children: [
-        Expanded(
-          child: _controlButton(
-            label: ar ? 'خطوة' : 'Step',
-            icon: Icons.skip_next_rounded,
-            color: blue,
-            onPressed: _canStep ? _step : null,
-            palette: palette,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _running
-              ? _controlButton(
-                  label: ar ? 'إيقاف' : 'Stop',
-                  icon: Icons.stop_rounded,
-                  color: amber,
-                  onPressed: _stop,
-                  palette: palette,
-                )
-              : _controlButton(
-                  label: ar ? 'تشغيل' : 'Run',
-                  icon: Icons.play_arrow_rounded,
-                  color: green,
-                  onPressed: _canStep ? _run : null,
-                  palette: palette,
-                ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _controlButton(
-            label: ar ? 'تصفير' : 'Reset',
-            icon: Icons.restart_alt_rounded,
-            color: palette.subtle,
-            onPressed: _reset,
-            palette: palette,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _controlButton({
-    required String label,
-    required IconData icon,
-    required Color color,
-    required VoidCallback? onPressed,
-    required DesktopPalette palette,
-  }) {
-    return SizedBox(
-      height: 44,
-      child: HoverScale(
-        hoverScale: 1.03,
-        glow: onPressed == null ? null : color,
-        radius: 12,
-        child: FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: color,
-            disabledBackgroundColor: palette.track,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          onPressed: onPressed,
-          icon: Icon(icon, size: 18, color: Colors.white),
-          label: Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _stateColumn(bool ar, DesktopPalette palette) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionLabel(ar ? 'المسجلات' : 'REGISTERS', palette),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (var r = 0; r < cpuRegisterCount; r++)
-              _regCell('R$r', _cpu.regs[r], _flashReg == r, blue, palette),
-            _regCell('PC', _cpu.pc, false, purple, palette),
-          ],
-        ),
-        const SizedBox(height: 14),
-        _sectionLabel(ar ? 'الذاكرة (16 خلية)' : 'MEMORY (16 cells)', palette),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (var a = 0; a < cpuMemorySize; a++)
-              _memCell(a, _cpu.memory[a], _flashMem == a, palette),
-          ],
-        ),
-        const SizedBox(height: 14),
-        _sectionLabel(ar ? 'البرنامج' : 'PROGRAM', palette),
-        const SizedBox(height: 8),
-        Expanded(child: _programListing(palette)),
-      ],
-    );
-  }
-
-  Widget _sectionLabel(String text, DesktopPalette palette) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 0.8,
-        color: palette.subtle,
-      ),
-    );
-  }
-
-  Widget _regCell(
-    String name,
-    int value,
-    bool flash,
-    Color color,
-    DesktopPalette palette,
-  ) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      width: 66,
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        color: flash ? color.withValues(alpha: 0.20) : palette.card,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: flash ? color : palette.cardBorder,
-          width: flash ? 2 : 1.5,
-        ),
-        boxShadow: flash
-            ? [BoxShadow(color: color.withValues(alpha: 0.35), blurRadius: 16)]
-            : const [],
-      ),
-      child: Column(
-        children: [
-          Text(
-            name,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            '$value',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _memCell(int addr, int value, bool flash, DesktopPalette palette) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      width: 52,
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      decoration: BoxDecoration(
-        color: flash ? green.withValues(alpha: 0.20) : palette.card,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: flash ? green : palette.cardBorder,
-          width: flash ? 2 : 1.5,
-        ),
-      ),
-      child: Column(
-        children: [
-          Text(
-            '[$addr]',
-            style: TextStyle(fontSize: 9.5, color: palette.subtle),
-          ),
-          const SizedBox(height: 1),
-          Text(
-            '$value',
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _programListing(DesktopPalette palette) {
-    if (_program.code.isEmpty) {
-      return Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: palette.sidebar,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: palette.cardBorder),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          _program.error ?? '—',
-          style: TextStyle(color: palette.subtle, fontSize: 12),
-        ),
-      );
-    }
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.sidebar,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: palette.cardBorder),
-      ),
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        itemCount: _program.code.length,
-        itemBuilder: (context, i) {
-          final active = i == _cpu.pc && !_cpu.halted && _cpu.error == null;
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            color: active ? green.withValues(alpha: 0.16) : Colors.transparent,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 18,
-                  child: active
-                      ? const Icon(
-                          Icons.play_arrow_rounded,
-                          size: 15,
-                          color: green,
-                        )
-                      : Text(
-                          '$i',
-                          style: TextStyle(fontSize: 11, color: palette.subtle),
-                        ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    _program.code[i].text,
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 12.5,
-                      fontWeight: active ? FontWeight.bold : FontWeight.normal,
-                      color: active ? green : null,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _logPanel(bool ar, DesktopPalette palette) {
-    return Container(
-      height: 132,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: palette.sidebar,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: palette.cardBorder),
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.receipt_long_rounded, size: 14, color: palette.subtle),
-              const SizedBox(width: 6),
-              Text(
-                ar ? 'سجل الجلب والفك والتنفيذ' : 'FETCH · DECODE · EXECUTE',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.6,
-                  color: palette.subtle,
+              Expanded(
+                flex: 5,
+                child: TrackerEditor(
+                  controller: _src,
+                  sampleIndex: _sampleIndex,
+                  programError: _program.error,
+                  canStep: _canStep,
+                  running: _running,
+                  onSelectSample: _loadSample,
+                  onTextChanged: _reparse,
+                  onStep: _step,
+                  onRun: _run,
+                  onStop: _stop,
+                  onReset: _reset,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                flex: 6,
+                child: TrackerStateColumn(
+                  regs: _cpu.regs,
+                  pc: _cpu.pc,
+                  flashReg: _flashReg,
+                  memory: _cpu.memory,
+                  flashMem: _flashMem,
+                  code: _program.code,
+                  halted: _cpu.halted,
+                  cpuError: _cpu.error,
+                  programError: _program.error,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Expanded(
-            child: _log.isEmpty
-                ? Center(
-                    child: Text(
-                      ar ? 'اضغط «خطوة» للبدء' : 'Press Step to begin',
-                      style: TextStyle(fontSize: 12, color: palette.subtle),
-                    ),
-                  )
-                : ListView.builder(
-                    itemCount: _log.length,
-                    itemBuilder: (context, i) => Padding(
-                      padding: const EdgeInsets.only(bottom: 3),
-                      child: Text(
-                        _log[i],
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 12,
-                          color: i == 0 ? green : palette.subtle,
-                          fontWeight: i == 0
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                        ),
-                      ),
-                    ),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _errorBanner(String message) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: red.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: red.withValues(alpha: 0.6)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline_rounded, size: 16, color: red),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(
-                fontSize: 12,
-                color: red,
-                fontFamily: 'monospace',
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// The instruction set as paste-ready syntax plus what each line does.
-  static List<({String syntax, String meaning})> _instructionHelp(bool ar) => [
-    (
-      syntax: 'MOV R0, 5',
-      meaning: ar ? 'ضع قيمة في مسجل' : 'Set a register to a value',
-    ),
-    (
-      syntax: 'MOV R0, R1',
-      meaning: ar ? 'انسخ مسجلاً إلى آخر' : 'Copy one register to another',
-    ),
-    (
-      syntax: 'LOAD R0, [3]',
-      meaning: ar ? 'اقرأ الذاكرة إلى مسجل' : 'Read memory into a register',
-    ),
-    (
-      syntax: 'STORE R0, [3]',
-      meaning: ar ? 'اكتب المسجل في الذاكرة' : 'Write a register to memory',
-    ),
-    (
-      syntax: 'ADD R0, R1',
-      meaning: ar ? 'اجمع إلى المسجل' : 'Add into a register',
-    ),
-    (
-      syntax: 'SUB R0, 2',
-      meaning: ar ? 'اطرح من المسجل' : 'Subtract from a register',
-    ),
-    (
-      syntax: 'INC R0 / DEC R0',
-      meaning: ar ? 'زد / أنقص بواحد' : 'Increment / decrement by one',
-    ),
-    (
-      syntax: 'JMP loop',
-      meaning: ar ? 'اقفز إلى عنوان' : 'Jump to a label or line',
-    ),
-    (
-      syntax: 'JZ R0, done',
-      meaning: ar
-          ? 'اقفز إذا كان المسجل صفراً'
-          : 'Jump if the register is zero',
-    ),
-    (syntax: 'HALT', meaning: ar ? 'أوقف التنفيذ' : 'Stop execution'),
-  ];
-
-  void _showHelp(bool ar) {
-    final palette = desktopPalette(context);
-    final rows = _instructionHelp(ar);
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: palette.card,
-        title: Text(ar ? 'مجموعة التعليمات' : 'Instruction set'),
-        content: SizedBox(
-          width: 420,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [for (final row in rows) _helpRow(row, palette)],
-            ),
-          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(ar ? 'حسناً' : 'Got it'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _helpRow(
-    ({String syntax, String meaning}) row,
-    DesktopPalette palette,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 150,
-            child: Text(
-              row.syntax,
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 12.5,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              row.meaning,
-              style: TextStyle(fontSize: 12.5, color: palette.subtle),
-            ),
-          ),
-        ],
-      ),
+        const SizedBox(height: 12),
+        TrackerLogPanel(log: _log),
+      ],
     );
   }
 }
