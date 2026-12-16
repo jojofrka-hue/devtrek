@@ -9,32 +9,8 @@ import '../services/sort_engine.dart';
 import '../theme/app_theme.dart';
 import '../views/desktop_theme.dart';
 import '../widgets/common.dart';
-
-/// One recorded step of a sort or search run.
-///
-/// Both engines are normalised into this shape so the bars, the counters and the
-/// status card can be driven by a single list of frames regardless of mode.
-class _Frame {
-  const _Frame({
-    required this.values,
-    this.compare = const [],
-    this.swapped = const [],
-    this.pivot,
-    this.sorted = const {},
-    this.checked = const [],
-    this.candidate,
-    this.found = false,
-  });
-
-  final List<int> values;
-  final List<int> compare;
-  final List<int> swapped;
-  final int? pivot;
-  final Set<int> sorted;
-  final List<int> checked;
-  final int? candidate;
-  final bool found;
-}
+import 'sort_visualizer_render.dart';
+import 'sort_visualizer_widgets.dart';
 
 /// Steps a sort or search run through frame by frame against live bars.
 ///
@@ -58,7 +34,7 @@ class _SortVisualizerPageState extends State<SortVisualizerPage> {
 
   int _seed = 7;
   List<int> _values = randomValues(12, seed: 7);
-  List<_Frame> _frames = const [];
+  List<VisFrame> _frames = const [];
   int _index = 0;
   int _target = 0;
   int? _foundIndex;
@@ -69,8 +45,8 @@ class _SortVisualizerPageState extends State<SortVisualizerPage> {
 
   int get _maxValue => _values.fold(0, math.max);
 
-  _Frame get _frame => _frames.isEmpty
-      ? _Frame(values: _values)
+  VisFrame get _frame => _frames.isEmpty
+      ? VisFrame(values: _values)
       : _frames[_index.clamp(0, _frames.length - 1)];
 
   /// Counted by replaying the frames up to the playhead rather than stored per
@@ -142,7 +118,7 @@ class _SortVisualizerPageState extends State<SortVisualizerPage> {
     _ => bubbleSort(values),
   };
 
-  _Frame _fromSort(SortFrame frame) => _Frame(
+  VisFrame _fromSort(SortFrame frame) => VisFrame(
     values: frame.values,
     compare: frame.compare,
     swapped: frame.swapped,
@@ -150,7 +126,7 @@ class _SortVisualizerPageState extends State<SortVisualizerPage> {
     sorted: frame.sorted,
   );
 
-  _Frame _fromSearch(SearchFrame frame) => _Frame(
+  VisFrame _fromSearch(SearchFrame frame) => VisFrame(
     values: frame.values,
     checked: frame.checked,
     candidate: frame.candidate,
@@ -210,24 +186,9 @@ class _SortVisualizerPageState extends State<SortVisualizerPage> {
     });
   }
 
-  /// Labels for the picker and the status card share one mapping, keyed by the
-  /// algorithm name the engine uses.
-  String _nameFor(AppStrings s, String key) => switch (key) {
-    'insertion' => s.t('insertionSort'),
-    'selection' => s.t('selectionSort'),
-    'quick' => s.t('quickSort'),
-    'linear' => s.t('linearSearch'),
-    'binary' => s.t('binarySearch'),
-    _ => s.t('bubbleSort'),
-  };
-
-  String _algorithmName(AppStrings s) => _nameFor(s, _algorithm);
+  String _algorithmName(AppStrings s) => algorithmLabel(s, _algorithm);
 
   List<String> get _choices => _isSearch ? _searchAlgorithms : _sortAlgorithms;
-
-  static const double _barsHeight = 240;
-  static const double _barLabel = 24;
-  static const double _barScale = 160;
 
   @override
   Widget build(BuildContext context) {
@@ -240,299 +201,49 @@ class _SortVisualizerPageState extends State<SortVisualizerPage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           children: [
-            _topBar(s),
+            PageHeader(title: s.t('visualizerTitle'), titleFontSize: 22),
             const SizedBox(height: 8),
-            _modeSwitch(s),
+            ModeSwitch(mode: _mode, onSelect: _setMode),
             const SizedBox(height: 14),
-            _algorithmPicker(s),
-            if (_isSearch) ...[const SizedBox(height: 12), _targetRow(s)],
+            AlgorithmPicker(
+              algorithm: _algorithm,
+              choices: _choices,
+              onChanged: _setAlgorithm,
+            ),
+            if (_isSearch) ...[
+              const SizedBox(height: 12),
+              TargetRow(target: _target),
+            ],
             const SizedBox(height: 18),
-            _barsCard(palette),
+            SortBars(frame: _frame, maxValue: _maxValue),
             const SizedBox(height: 12),
-            _counters(s, palette),
+            CounterRow(
+              index: _index,
+              total: _frames.length,
+              comparisons: _liveComparisons,
+              swaps: _liveSwaps,
+              showSwaps: !_isSearch,
+            ),
             const SizedBox(height: 14),
-            _speedRow(s, palette),
+            SpeedSlider(
+              speed: _speed,
+              onChanged: (value) => setState(() => _speed = value),
+            ),
             const SizedBox(height: 4),
-            _playButton(s),
+            PlayPauseButton(playing: _playing, onPressed: _togglePlay),
             const SizedBox(height: 10),
-            _newArrayButton(s),
+            NewArrayButton(onPressed: _newArray),
             const SizedBox(height: 14),
-            _statusCard(s),
+            SortStatusCard(note: _statusNote(s)),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _topBar(AppStrings s) {
-    return PageHeader(title: s.t('visualizerTitle'), titleFontSize: 22);
-  }
-
-  Widget _modeSwitch(AppStrings s) {
-    return Row(
-      children: [
-        Expanded(child: _modeChip('sort', s.t('sorting'))),
-        const SizedBox(width: 10),
-        Expanded(child: _modeChip('search', s.t('searching'))),
-      ],
-    );
-  }
-
-  Widget _algorithmPicker(AppStrings s) {
-    final palette = desktopPalette(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: palette.cardBorder, width: 2),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: _algorithm,
-          isExpanded: true,
-          icon: const Icon(Icons.expand_more),
-          onChanged: _setAlgorithm,
-          items: [
-            for (final key in _choices)
-              DropdownMenuItem(
-                value: key,
-                child: Text(
-                  _nameFor(s, key),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _targetRow(AppStrings s) {
-    return Row(
-      children: [
-        Text(
-          '${s.t('targetLabel')}: ',
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: blue.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            '$_target',
-            style: const TextStyle(
-              color: blue,
-              fontWeight: FontWeight.bold,
-              fontFamily: 'monospace',
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _barsCard(DesktopPalette palette) {
-    return Container(
-      height: _barsHeight,
-      padding: const EdgeInsets.fromLTRB(10, 16, 10, 8),
-      decoration: BoxDecoration(
-        color: palette.card,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: palette.cardBorder, width: 2),
-      ),
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            for (var i = 0; i < _frame.values.length; i++)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: _bar(i),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _counters(AppStrings s, DesktopPalette palette) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            '${s.t('step')} ${math.min(_index + 1, _frames.length)} '
-            '${s.t('of')} ${_frames.length}',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: palette.subtle,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-        Text(
-          '${s.t('comparisons')}: $_liveComparisons',
-          style: const TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.bold,
-            color: green,
-          ),
-        ),
-        const SizedBox(width: 10),
-        if (!_isSearch)
-          Text(
-            '${s.t('swaps')}: $_liveSwaps',
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.bold,
-              color: purple,
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _speedRow(AppStrings s, DesktopPalette palette) {
-    return Row(
-      children: [
-        Text(
-          s.t('speed'),
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-            color: palette.subtle,
-          ),
-        ),
-        Expanded(
-          child: Slider(
-            value: _speed.toDouble(),
-            min: 1,
-            max: 3,
-            divisions: 2,
-            activeColor: green,
-            label: switch (_speed) {
-              1 => 'x0.5',
-              3 => 'x2',
-              _ => 'x1',
-            },
-            onChanged: (value) => setState(() => _speed = value.round()),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _playButton(AppStrings s) {
-    return BigButton(
-      label: _playing ? s.t('pause') : s.t('run'),
-      icon: _playing ? Icons.pause : Icons.play_arrow_rounded,
-      onPressed: _togglePlay,
-      color: _playing ? amber : green,
-    );
-  }
-
-  Widget _newArrayButton(AppStrings s) {
-    return Row(
-      children: [
-        Expanded(
-          child: SizedBox(
-            height: 46,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              onPressed: _newArray,
-              icon: const Icon(Icons.shuffle, size: 18),
-              label: Text(
-                s.t('newArray'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _modeChip(String mode, String label) {
-    final palette = desktopPalette(context);
-    final selected = _mode == mode;
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => _setMode(mode),
-      child: Container(
-        height: 44,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected
-              ? Color.alphaBlend(green.withValues(alpha: 0.15), palette.card)
-              : palette.card,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: palette.cardBorder, width: 2),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: selected ? green : palette.subtle,
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Highest-priority highlight wins: a confirmed hit beats the compare and
-  /// scan marks that produced it, so the result stays visible.
-  Color _barColor(DesktopPalette palette, _Frame frame, int index) {
-    if (frame.found && frame.candidate == index) return green;
-    if (frame.swapped.contains(index)) return red;
-    if (frame.compare.contains(index)) return amber;
-    if (frame.pivot == index) return purple;
-    if (frame.checked.contains(index) || frame.candidate == index) return blue;
-    if (frame.sorted.contains(index)) return green;
-    return palette.subtle;
-  }
-
-  Widget _bar(int index) {
-    final palette = desktopPalette(context);
-    final frame = _frame;
-    final color = _barColor(palette, frame, index);
-    final value = frame.values[index];
-    final height = _barLabel + (value / math.max(1, _maxValue)) * _barScale;
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        Text(
-          '$value',
-          style: TextStyle(
-            fontSize: 9.5,
-            fontWeight: FontWeight.bold,
-            color: palette.subtle,
-          ),
-        ),
-        const SizedBox(height: 3),
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          height: height,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-          ),
-        ),
-      ],
     );
   }
 
   /// What the page says about the current step: the running algorithm while the
   /// frames last, then the outcome.
-  ({String text, Color color, IconData icon}) _statusNote(AppStrings s) {
+  SortNote _statusNote(AppStrings s) {
     final running = '${s.t('algorithm')}: ${_algorithmName(s)}';
     final done = _frames.isNotEmpty && _index >= _frames.length - 1;
     if (!_isSearch) {
@@ -550,37 +261,5 @@ class _SortVisualizerPageState extends State<SortVisualizerPage> {
       );
     }
     return (text: s.t('notFound'), color: red, icon: Icons.search_off);
-  }
-
-  Widget _statusCard(AppStrings s) {
-    final palette = desktopPalette(context);
-    final note = _statusNote(s);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          note.color.withValues(alpha: 0.15),
-          palette.card,
-        ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: palette.cardBorder, width: 2),
-      ),
-      child: Row(
-        children: [
-          Icon(note.icon, color: note.color),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              note.text,
-              style: TextStyle(
-                color: note.color,
-                fontWeight: FontWeight.bold,
-                height: 1.35,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

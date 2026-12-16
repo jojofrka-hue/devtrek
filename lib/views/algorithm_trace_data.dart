@@ -1,40 +1,6 @@
-enum TracePreset { arraySum, bubbleSort, linearSearch }
+import 'algorithm_trace_frames.dart';
 
-extension TracePresetLabel on TracePreset {
-  String label(bool ar) => switch (this) {
-    TracePreset.arraySum => ar ? 'مجموع المصفوفة / الحلقة' : 'Array Sum / Loop',
-    TracePreset.bubbleSort =>
-      ar ? 'الترتيب الفقاعي خطوة بخطوة' : 'Bubble Sort Step-by-Step',
-    TracePreset.linearSearch => ar ? 'البحث الخطي' : 'Linear Search',
-  };
-}
-
-class TraceFrame {
-  TraceFrame({
-    this.line,
-    required Map<String, int?> variables,
-    required List<int> array,
-    Map<int, String> pointers = const {},
-    Set<int> written = const {},
-    required this.explanation,
-    required this.explanationAr,
-    this.complete = false,
-  }) : variables = Map.unmodifiable(variables),
-       array = List.unmodifiable(array),
-       pointers = Map.unmodifiable(pointers),
-       written = Set.unmodifiable(written);
-
-  final int? line;
-  final Map<String, int?> variables;
-  final List<int> array;
-  final Map<int, String> pointers;
-  final Set<int> written;
-  final String explanation;
-  final String explanationAr;
-  final bool complete;
-
-  String note(bool ar) => ar ? explanationAr : explanation;
-}
+export 'algorithm_trace_frames.dart';
 
 class AlgorithmTraceData {
   AlgorithmTraceData._(List<String> lines, List<TraceFrame> frames)
@@ -51,62 +17,8 @@ class AlgorithmTraceData {
   };
 }
 
-class _TraceRecorder {
-  _TraceRecorder(String source, List<String> names)
-    : lines = source.split('\n'),
-      variables = {for (final name in names) name: null} {
-    frames.add(
-      TraceFrame(
-        variables: variables,
-        array: array,
-        explanation: 'Press Step to execute the first C statement. Values appear after initialization.',
-        explanationAr: 'اضغط خطوة لتنفيذ أول تعليمة C. تظهر القيم بعد التهيئة.',
-      ),
-    );
-  }
-
-  final List<String> lines;
-  final Map<String, int?> variables;
-  final List<int> array = [];
-  final List<TraceFrame> frames = [];
-
-  void record(
-    String statement,
-    String en,
-    String ar, {
-    Map<int, String> pointers = const {},
-    Set<int> written = const {},
-    bool complete = false,
-  }) {
-    final line = lines.indexWhere((line) => line.trim() == statement);
-    assert(line >= 0, 'Trace statement must exist in the displayed C source.');
-    frames.add(
-      TraceFrame(
-        line: line + 1,
-        variables: variables,
-        array: array,
-        pointers: pointers,
-        written: written,
-        explanation: en,
-        explanationAr: ar,
-        complete: complete,
-      ),
-    );
-  }
-
-  AlgorithmTraceData finish() => AlgorithmTraceData._(lines, frames);
-
-  /// Sets a scalar to its initial value and records the matching declaration.
-  /// The three generators repeat this two-step for every local, so folding it
-  /// here removes the boilerplate without changing the frames produced.
-  void initVar(String name, int value, String statement, String en, String ar) {
-    variables[name] = value;
-    record(statement, en, ar);
-  }
-}
-
 AlgorithmTraceData _arraySum() {
-  final r = _TraceRecorder(
+  final r = TraceRecorder(
     '''int main(void) {
   int a[] = {3, 1, 4, 1, 5};
   int n = 5;
@@ -177,11 +89,11 @@ AlgorithmTraceData _arraySum() {
     'اكتمل التنفيذ. المجموع ${r.variables['sum']}؛ تعيد main القيمة 0.',
     complete: true,
   );
-  return r.finish();
+  return AlgorithmTraceData._(r.lines, r.frames);
 }
 
 AlgorithmTraceData _bubbleSort() {
-  final r = _TraceRecorder(
+  final r = TraceRecorder(
     '''int main(void) {
   int a[] = {5, 1, 4, 2, 8};
   int n = 5;
@@ -234,12 +146,12 @@ AlgorithmTraceData _bubbleSort() {
     'اكتمل التنفيذ. a = [${r.array.join(', ')}]؛ تعيد main القيمة 0.',
     complete: true,
   );
-  return r.finish();
+  return AlgorithmTraceData._(r.lines, r.frames);
 }
 
 /// Records the array and four scalar declarations that seed the bubble-sort
 /// trace, so `_bubbleSort` reads as just the pass loop.
-void _initBubble(_TraceRecorder r) {
+void _initBubble(TraceRecorder r) {
   r.array.addAll([5, 1, 4, 2, 8]);
   r.record(
     'int a[] = {5, 1, 4, 2, 8};',
@@ -278,7 +190,7 @@ void _initBubble(_TraceRecorder r) {
 
 /// Runs one bubble-sort pass: every `j < n - i - 1` comparison and, when a pair
 /// is out of order, the swap, until the pass bound fails.
-void _bubblePass(_TraceRecorder r, int i) {
+void _bubblePass(TraceRecorder r, int i) {
   while (true) {
     final j = r.variables['j']!;
     final limit = r.array.length - i - 1;
@@ -309,7 +221,7 @@ void _bubblePass(_TraceRecorder r, int i) {
 
 /// Records the three statements that swap the pair at [j], mutating the array in
 /// the same order the C code does so each frame reflects the intermediate state.
-void _bubbleSwap(_TraceRecorder r, int j, Map<int, String> pair) {
+void _bubbleSwap(TraceRecorder r, int j, Map<int, String> pair) {
   r.variables['temp'] = r.array[j];
   r.record(
     'temp = a[j];',
@@ -336,7 +248,7 @@ void _bubbleSwap(_TraceRecorder r, int j, Map<int, String> pair) {
 }
 
 AlgorithmTraceData _linearSearch() {
-  final r = _TraceRecorder(
+  final r = TraceRecorder(
     '''int main(void) {
   int a[] = {12, 7, 19, 4, 11};
   int n = 5;
@@ -388,12 +300,12 @@ AlgorithmTraceData _linearSearch() {
     'اكتمل التنفيذ. وُجد target = 19 عند الفهرس ${r.variables['result']}؛ تعيد main القيمة 0.',
     complete: true,
   );
-  return r.finish();
+  return AlgorithmTraceData._(r.lines, r.frames);
 }
 
 /// Records the array and three scalar declarations that seed the linear-search
 /// trace, so `_linearSearch` reads as just the probe loop.
-void _initLinear(_TraceRecorder r) {
+void _initLinear(TraceRecorder r) {
   r.array.addAll([12, 7, 19, 4, 11]);
   r.record(
     'int a[] = {12, 7, 19, 4, 11};',
@@ -432,7 +344,7 @@ void _initLinear(_TraceRecorder r) {
 
 /// Records the two statements taken on a match: storing the index then leaving
 /// the loop, in the same order the C `if` body runs.
-void _linearMatch(_TraceRecorder r, int i) {
+void _linearMatch(TraceRecorder r, int i) {
   r.variables['result'] = i;
   r.record(
     'result = i;',
