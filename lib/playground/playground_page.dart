@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../i18n/app_strings.dart';
 import '../theme/app_theme.dart';
-import '../views/desktop_theme.dart';
 import '../widgets/common.dart';
 import 'code_runner.dart';
+import 'playground_result_view.dart';
 import 'playground_samples.dart';
 
 /// Standalone playground: edit a sample, supply stdin, run it through the local
@@ -88,27 +88,6 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
     }
   }
 
-  /// Localises the failure code. A missing toolchain is worded per language
-  /// because either one may be installed without the other.
-  String? _failureText(RunOutcome outcome, AppStrings s) {
-    switch (outcome.failure) {
-      case RunFailure.emptySource:
-        return s.t('playgroundEmpty');
-      case RunFailure.missingToolchain:
-        return _language == PlayLanguage.c
-            ? s.t('playgroundMissingC')
-            : s.t('playgroundMissingPython');
-      case RunFailure.unsupportedPlatform:
-        return s.t('playgroundNotWindows');
-      case RunFailure.compileFailed:
-        return s.t('playgroundCompileFailed');
-      case RunFailure.spawnFailed:
-        return '${s.t('playgroundSpawnError')} ${outcome.failureDetail}';
-      case null:
-        return null;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = context.s;
@@ -119,7 +98,11 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
         children: [
-          _toolchainBanner(s),
+          PlaygroundToolchainBanner(
+            detecting: _detecting,
+            c: _runner.c,
+            python: _runner.python,
+          ),
           const SizedBox(height: 14),
           _languageToggle(),
           const SizedBox(height: 14),
@@ -138,7 +121,8 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
             const SizedBox(height: 10),
             const LinearProgressIndicator(minHeight: 3),
           ],
-          if (outcome != null) ..._result(s, outcome),
+          if (outcome != null)
+            PlaygroundOutputView(outcome: outcome, language: _language),
         ],
       ),
     );
@@ -244,175 +228,6 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
           border: const OutlineInputBorder(),
           isDense: true,
         ),
-      ),
-    );
-  }
-
-  /// Output is shown by channel rather than as one blob, because a failing
-  /// compile and a runtime error are different things a student has to tell
-  /// apart.
-  List<Widget> _result(AppStrings s, RunOutcome outcome) {
-    final palette = desktopPalette(context);
-    final failure = _failureText(outcome, s);
-    return [
-      const SizedBox(height: 18),
-      Text(
-        s.t('playgroundOutput'),
-        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-      ),
-      const SizedBox(height: 8),
-      _stats(s, outcome),
-      if (outcome.timedOut) ...[
-        const SizedBox(height: 10),
-        _notice(s.t('playgroundTimeout'), red),
-      ],
-      if (failure != null) ...[
-        const SizedBox(height: 10),
-        _notice(failure, red),
-      ],
-      if (outcome.compileLog.trim().isNotEmpty) ...[
-        const SizedBox(height: 10),
-        Text(
-          s.t('playgroundCompileError'),
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 6),
-        codeBox(outcome.compileLog, fontSize: 13),
-      ],
-      if (outcome.stdout.isNotEmpty) ...[
-        const SizedBox(height: 10),
-        codeBox(outcome.stdout, fontSize: 14),
-      ],
-      if (outcome.stderr.isNotEmpty) ...[
-        const SizedBox(height: 10),
-        const Text(
-          'stderr',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontFamily: 'monospace',
-          ),
-        ),
-        const SizedBox(height: 6),
-        codeBox(outcome.stderr, fontSize: 13),
-      ],
-      if (_isSilent(outcome)) ...[
-        const SizedBox(height: 10),
-        Text(
-          s.t('playgroundNoOutput'),
-          style: TextStyle(color: palette.subtle),
-        ),
-      ],
-      if (outcome.truncated) ...[
-        const SizedBox(height: 8),
-        Text(
-          s.t('playgroundTruncated'),
-          style: TextStyle(color: palette.subtle, fontSize: 12),
-        ),
-      ],
-    ];
-  }
-
-  Widget _stats(AppStrings s, RunOutcome outcome) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      StatPill(
-        icon: Icons.logout_rounded,
-        text: '${s.t('playgroundExit')}: ${outcome.exitCode ?? '-'}',
-        color: outcome.ok ? green : red,
-      ),
-      StatPill(
-        icon: Icons.timer_outlined,
-        text: '${outcome.elapsed.inMilliseconds} ms',
-        color: blue,
-      ),
-    ],
-  );
-
-  /// The process ran to completion but had nothing to report on any channel.
-  bool _isSilent(RunOutcome outcome) =>
-      outcome.stdout.isEmpty &&
-      outcome.stderr.isEmpty &&
-      outcome.compileLog.isEmpty &&
-      outcome.failure == null &&
-      !outcome.timedOut;
-
-  Widget _notice(String text, Color color) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Text(text, style: TextStyle(color: color, fontSize: 13)),
-    );
-  }
-
-  Widget _toolchainBanner(AppStrings s) {
-    if (_detecting) {
-      return Row(
-        children: [
-          const SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          const SizedBox(width: 10),
-          Text(s.t('playgroundDetecting')),
-        ],
-      );
-    }
-    return Column(
-      children: [
-        _toolchainRow(
-          'C',
-          _runner.c,
-          s.t('playgroundMissingC'),
-          Icons.memory_rounded,
-        ),
-        const SizedBox(height: 8),
-        _toolchainRow(
-          'Python',
-          _runner.python,
-          s.t('playgroundMissingPython'),
-          Icons.terminal_rounded,
-        ),
-      ],
-    );
-  }
-
-  Widget _toolchainRow(
-    String label,
-    ToolchainInfo? info,
-    String missing,
-    IconData icon,
-  ) {
-    final ok = info != null;
-    final color = ok ? green : red;
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              ok ? '$label: ${info.version}' : missing,
-              style: TextStyle(fontSize: 12.5, color: color),
-            ),
-          ),
-          Icon(
-            ok ? Icons.check_circle_rounded : Icons.error_outline_rounded,
-            color: color,
-            size: 20,
-          ),
-        ],
       ),
     );
   }
