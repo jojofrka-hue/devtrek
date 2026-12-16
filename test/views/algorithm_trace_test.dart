@@ -63,151 +63,167 @@ void main() {
     }
   }
 
-  testWidgets(
-    'ready state, line highlight, watches and reset stay synchronized',
-    (tester) async {
-      await pumpTrace(tester);
-      expect(find.text('Variables Watch'), findsOneWidget);
-      expect(find.text('Array State'), findsOneWidget);
-      expect(find.text('sum = —'), findsOneWidget);
-      expect(status(tester), startsWith('Ready'));
-      expect(find.text('R0'), findsNothing);
-      await step(tester, 6);
-      expect(find.text('Line 7'), findsOneWidget);
-      expect(find.text('sum = 3'), findsOneWidget);
-      expect(find.text('i = 0'), findsOneWidget);
-      expect(
-        tester.widget<Text>(control('explanation')).data,
-        contains('sum = 0 + 3 = 3'),
-      );
-      final cell = tester.widget<Container>(
-        find.byKey(const ValueKey('array-cell-0')),
-      );
-      final nextCell = tester.widget<Container>(
-        find.byKey(const ValueKey('array-cell-1')),
-      );
-      expect(
-        (cell.decoration! as BoxDecoration).border,
-        isNot((nextCell.decoration! as BoxDecoration).border),
-      );
-      await tester.tap(control('reset'));
-      await tester.pumpAndSettle();
-      expect(status(tester), startsWith('Ready'));
-      expect(find.text('sum = —'), findsOneWidget);
-      expect(find.byKey(const ValueKey('array-cell-0')), findsNothing);
-      expect(control('current-line'), findsNothing);
-    },
-  );
+  group('stepping and playback controls', () {
+    testWidgets(
+      'ready state, line highlight, watches and reset stay synchronized',
+      (tester) async {
+        await pumpTrace(tester);
+        expect(find.text('Variables Watch'), findsOneWidget);
+        expect(find.text('Array State'), findsOneWidget);
+        expect(find.text('sum = —'), findsOneWidget);
+        expect(status(tester), startsWith('Ready'));
+        expect(find.text('R0'), findsNothing);
+        await step(tester, 6);
+        expect(find.text('Line 7'), findsOneWidget);
+        expect(find.text('sum = 3'), findsOneWidget);
+        expect(find.text('i = 0'), findsOneWidget);
+        expect(
+          tester.widget<Text>(control('explanation')).data,
+          contains('sum = 0 + 3 = 3'),
+        );
+        final cell = tester.widget<Container>(
+          find.byKey(const ValueKey('array-cell-0')),
+        );
+        final nextCell = tester.widget<Container>(
+          find.byKey(const ValueKey('array-cell-1')),
+        );
+        expect(
+          (cell.decoration! as BoxDecoration).border,
+          isNot((nextCell.decoration! as BoxDecoration).border),
+        );
+        await tester.tap(control('reset'));
+        await tester.pumpAndSettle();
+        expect(status(tester), startsWith('Ready'));
+        expect(find.text('sum = —'), findsOneWidget);
+        expect(find.byKey(const ValueKey('array-cell-0')), findsNothing);
+        expect(control('current-line'), findsNothing);
+      },
+    );
 
-  testWidgets('Run can pause and reset cancels automatic execution', (
-    tester,
-  ) async {
-    await pumpTrace(tester);
-    await tester.tap(control('run'));
-    await tester.pump(const Duration(milliseconds: 700));
-    expect(tester.widget<OutlinedButton>(control('step')).onPressed, isNull);
-    expect(find.text('Pause'), findsOneWidget);
-    await tester.tap(control('run'));
-    await tester.pumpAndSettle();
-    final paused = status(tester);
-    await tester.pump(const Duration(seconds: 3));
-    expect(status(tester), paused);
-    expect(tester.widget<OutlinedButton>(control('step')).onPressed, isNotNull);
-    await tester.tap(control('run'));
-    await tester.pump();
-    await tester.tap(control('reset'));
-    await tester.pump(const Duration(seconds: 3));
-    expect(status(tester), startsWith('Ready'));
-    expect(find.text('sum = —'), findsOneWidget);
-  });
-
-  for (final preset in TracePreset.values) {
-    testWidgets('${preset.name} runs to completion and can restart', (
+    testWidgets('Run can pause and reset cancels automatic execution', (
       tester,
     ) async {
       await pumpTrace(tester);
-      if (preset != TracePreset.arraySum) await choose(tester, preset);
+      await tester.tap(control('run'));
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(tester.widget<OutlinedButton>(control('step')).onPressed, isNull);
+      expect(find.text('Pause'), findsOneWidget);
+      await tester.tap(control('run'));
+      await tester.pumpAndSettle();
+      final paused = status(tester);
+      await tester.pump(const Duration(seconds: 3));
+      expect(status(tester), paused);
+      expect(
+        tester.widget<OutlinedButton>(control('step')).onPressed,
+        isNotNull,
+      );
       await tester.tap(control('run'));
       await tester.pump();
-      final frames = AlgorithmTraceData.forPreset(preset).frames.length;
-      for (var i = 0; i < frames; i++) {
-        await tester.pump(const Duration(milliseconds: 650));
-      }
-      await tester.pumpAndSettle();
-      expect(status(tester), startsWith('Complete'));
-      expect(tester.widget<OutlinedButton>(control('step')).onPressed, isNull);
-      expect(tester.widget<FilledButton>(control('run')).onPressed, isNull);
-      final completed = status(tester);
-      await tester.pump(const Duration(seconds: 2));
-      expect(status(tester), completed);
       await tester.tap(control('reset'));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
       expect(status(tester), startsWith('Ready'));
-      expect(tester.widget<FilledButton>(control('run')).onPressed, isNotNull);
-      expect(services.progress.totalXp, 0);
-      expect(tester.takeException(), isNull);
+      expect(find.text('sum = —'), findsOneWidget);
     });
-  }
-
-  testWidgets('changing presets during Run cancels the old trace', (
-    tester,
-  ) async {
-    await pumpTrace(tester);
-    await tester.tap(control('run'));
-    await tester.pump(const Duration(milliseconds: 700));
-    await choose(tester, TracePreset.linearSearch);
-    await tester.pump(const Duration(seconds: 3));
-    expect(status(tester), startsWith('Ready'));
-    expect(find.text('target = —'), findsOneWidget);
-    expect(find.text('sum = —'), findsNothing);
-    await tester.tap(control('run'));
-    await tester.pump();
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 2));
-    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Step tooltip appears on mouse hover', (tester) async {
-    await pumpTrace(tester);
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer();
-    await mouse.moveTo(tester.getCenter(control('step')));
-    await tester.pump(const Duration(seconds: 1));
-    expect(
-      find.text('Execute one C statement and inspect its effect'),
-      findsOneWidget,
-    );
-    await mouse.removePointer();
-  });
-
-  for (final locale in const [Locale('en'), Locale('ar')]) {
-    for (final size in const [
-      Size(360, 720),
-      Size(900, 600),
-      Size(1280, 720),
-    ]) {
-      testWidgets('$locale trace layout is usable at $size', (tester) async {
-        await pumpTrace(tester, locale: locale, size: size);
-        expect(tester.takeException(), isNull);
-        await step(tester, 1);
-        expect(tester.takeException(), isNull);
+  group('presets, locales and responsive layout', () {
+    for (final preset in TracePreset.values) {
+      testWidgets('${preset.name} runs to completion and can restart', (
+        tester,
+      ) async {
+        await pumpTrace(tester);
+        if (preset != TracePreset.arraySum) await choose(tester, preset);
+        await tester.tap(control('run'));
+        await tester.pump();
+        final frames = AlgorithmTraceData.forPreset(preset).frames.length;
+        for (var i = 0; i < frames; i++) {
+          await tester.pump(const Duration(milliseconds: 650));
+        }
+        await tester.pumpAndSettle();
+        expect(status(tester), startsWith('Complete'));
         expect(
-          find.text(locale.languageCode == 'ar' ? 'السطر 2' : 'Line 2'),
-          findsOneWidget,
+          tester.widget<OutlinedButton>(control('step')).onPressed,
+          isNull,
         );
+        expect(tester.widget<FilledButton>(control('run')).onPressed, isNull);
+        final completed = status(tester);
+        await tester.pump(const Duration(seconds: 2));
+        expect(status(tester), completed);
+        await tester.tap(control('reset'));
+        await tester.pumpAndSettle();
+        expect(status(tester), startsWith('Ready'));
         expect(
-          Directionality.of(
-            tester.element(find.byKey(const ValueKey('trace-line-2'))),
-          ),
-          TextDirection.ltr,
+          tester.widget<FilledButton>(control('run')).onPressed,
+          isNotNull,
         );
+        expect(services.progress.totalXp, 0);
+        expect(tester.takeException(), isNull);
       });
     }
-  }
 
-  testWidgets('large text uses a scrollable stacked layout', (tester) async {
-    await pumpTrace(tester, textScale: 2);
-    expect(find.byKey(const ValueKey('trace-stacked-layout')), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    testWidgets('changing presets during Run cancels the old trace', (
+      tester,
+    ) async {
+      await pumpTrace(tester);
+      await tester.tap(control('run'));
+      await tester.pump(const Duration(milliseconds: 700));
+      await choose(tester, TracePreset.linearSearch);
+      await tester.pump(const Duration(seconds: 3));
+      expect(status(tester), startsWith('Ready'));
+      expect(find.text('target = —'), findsOneWidget);
+      expect(find.text('sum = —'), findsNothing);
+      await tester.tap(control('run'));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Step tooltip appears on mouse hover', (tester) async {
+      await pumpTrace(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer();
+      await mouse.moveTo(tester.getCenter(control('step')));
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        find.text('Execute one C statement and inspect its effect'),
+        findsOneWidget,
+      );
+      await mouse.removePointer();
+    });
+
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      for (final size in const [
+        Size(360, 720),
+        Size(900, 600),
+        Size(1280, 720),
+      ]) {
+        testWidgets('$locale trace layout is usable at $size', (tester) async {
+          await pumpTrace(tester, locale: locale, size: size);
+          expect(tester.takeException(), isNull);
+          await step(tester, 1);
+          expect(tester.takeException(), isNull);
+          expect(
+            find.text(locale.languageCode == 'ar' ? 'السطر 2' : 'Line 2'),
+            findsOneWidget,
+          );
+          expect(
+            Directionality.of(
+              tester.element(find.byKey(const ValueKey('trace-line-2'))),
+            ),
+            TextDirection.ltr,
+          );
+        });
+      }
+    }
+
+    testWidgets('large text uses a scrollable stacked layout', (tester) async {
+      await pumpTrace(tester, textScale: 2);
+      expect(
+        find.byKey(const ValueKey('trace-stacked-layout')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 }

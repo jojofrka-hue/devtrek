@@ -30,6 +30,105 @@ Future<void> _pumpScreen(
   theme: buildDesktopTheme(),
 );
 
+/// Taps the control labelled [label] and lets the frame settle.
+Future<void> _tap(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+}
+
+/// The Settings About card is dark, correctly mirrored for RTL, sits between the
+/// quick-test and re-run actions, and carries its localized body copy.
+Future<void> _expectDarkAboutCard(
+  WidgetTester tester,
+  AppServices services, {
+  required String language,
+  required bool ar,
+}) async {
+  await _pumpScreen(
+    tester,
+    services,
+    const SettingsPage(),
+    locale: Locale(language),
+  );
+  final about = find.byKey(const ValueKey('settings-about'));
+  await tester.ensureVisible(about);
+  final card = tester.widget<Card>(about);
+  expect(card.color, DesktopPalette.dark.card);
+  expect(
+    (card.shape! as RoundedRectangleBorder).side.color,
+    DesktopPalette.dark.cardBorder,
+  );
+  expect(Theme.of(tester.element(about)).brightness, Brightness.dark);
+  expect(
+    Directionality.of(tester.element(about)),
+    ar ? TextDirection.rtl : TextDirection.ltr,
+  );
+  for (final text in [
+    ar ? 'حول DevTrek' : 'About DevTrek',
+    devTrekVersion,
+    ar
+        ? 'تعلّم لغة C والخوارزميات لطلاب علوم الحاسوب، بتجربة مصممة لسطح المكتب ومبنية باستخدام Flutter Desktop.'
+        : 'Desktop-first C & Algorithms learning for computer science students, built with Flutter Desktop.',
+    ar
+        ? 'شغّل كود C وPython محلياً. اتبع دراسة موجّهة عبر مستويات منظّمة، أو اختر التدريب الفردي من بنك التمارين.'
+        : 'Run C/Python code locally. Follow guided study through structured levels, or choose individual practice from the exercise bank.',
+  ]) {
+    expect(
+      find.descendant(of: about, matching: find.text(text)),
+      findsOneWidget,
+    );
+  }
+  final s = tester.element(find.byType(SettingsPage)).s;
+  expect(
+    tester.getRect(about).top,
+    greaterThan(tester.getRect(find.text(s.t('quickTestLabel'))).bottom),
+  );
+  expect(
+    tester.getRect(about).bottom,
+    lessThan(tester.getRect(find.text(s.t('rerunSetup'))).top),
+  );
+  expect(find.byTooltip(ar ? 'رجوع' : 'Back'), findsOneWidget);
+}
+
+/// Five wrong answers on a hidden-counter lesson must exhaust the mistake budget
+/// into an "Out of hearts!" result with no XP, stars or review credit.
+Future<void> _expectLessonMistakeBudget(
+  WidgetTester tester,
+  AppServices services,
+) async {
+  final course = buildCourse(
+    levels: [
+      buildLevel(
+        questions: List.generate(6, (index) => choiceQuestion(id: 'q$index')),
+      ),
+    ],
+  );
+  await _pumpScreen(
+    tester,
+    services,
+    LessonPage(course: course, levelIndex: 0),
+  );
+  await _tap(tester, 'START LEVEL');
+
+  for (var attempt = 0; attempt < 5; attempt++) {
+    expect(find.byType(QuestionView), findsOneWidget);
+    expect(find.byIcon(Icons.favorite), findsNothing);
+    await _tap(tester, 'A');
+    await _tap(tester, 'CHECK');
+    expect(find.byIcon(Icons.favorite), findsNothing);
+    await _tap(tester, 'NEXT');
+  }
+
+  expect(find.text('Out of hearts!'), findsOneWidget);
+  expect(find.text('Score: 0 / 6'), findsOneWidget);
+  expect(find.text('Hearts'), findsOneWidget);
+  expect(find.byType(QuestionView), findsNothing);
+  expect(services.progress.starsFor(course.id, 0), 0);
+  expect(services.progress.totalXp, 0);
+  expect(services.progress.isFirstAttempt(course.id, 0), isFalse);
+  expect(services.review.cardCount, 5);
+}
+
 void main() {
   late AppServices services;
 
@@ -109,50 +208,12 @@ void main() {
       testWidgets('$language settings shows a dark About card before reset', (
         tester,
       ) async {
-        await _pumpScreen(
+        await _expectDarkAboutCard(
           tester,
           services,
-          const SettingsPage(),
-          locale: Locale(language),
+          language: language,
+          ar: ar,
         );
-        final about = find.byKey(const ValueKey('settings-about'));
-        await tester.ensureVisible(about);
-        final card = tester.widget<Card>(about);
-        expect(card.color, DesktopPalette.dark.card);
-        expect(
-          (card.shape! as RoundedRectangleBorder).side.color,
-          DesktopPalette.dark.cardBorder,
-        );
-        expect(Theme.of(tester.element(about)).brightness, Brightness.dark);
-        expect(
-          Directionality.of(tester.element(about)),
-          ar ? TextDirection.rtl : TextDirection.ltr,
-        );
-        for (final text in [
-          ar ? 'حول DevTrek' : 'About DevTrek',
-          devTrekVersion,
-          ar
-              ? 'تعلّم لغة C والخوارزميات لطلاب علوم الحاسوب، بتجربة مصممة لسطح المكتب ومبنية باستخدام Flutter Desktop.'
-              : 'Desktop-first C & Algorithms learning for computer science students, built with Flutter Desktop.',
-          ar
-              ? 'شغّل كود C وPython محلياً. اتبع دراسة موجّهة عبر مستويات منظّمة، أو اختر التدريب الفردي من بنك التمارين.'
-              : 'Run C/Python code locally. Follow guided study through structured levels, or choose individual practice from the exercise bank.',
-        ]) {
-          expect(
-            find.descendant(of: about, matching: find.text(text)),
-            findsOneWidget,
-          );
-        }
-        final s = tester.element(find.byType(SettingsPage)).s;
-        expect(
-          tester.getRect(about).top,
-          greaterThan(tester.getRect(find.text(s.t('quickTestLabel'))).bottom),
-        );
-        expect(
-          tester.getRect(about).bottom,
-          lessThan(tester.getRect(find.text(s.t('rerunSetup'))).top),
-        );
-        expect(find.byTooltip(ar ? 'رجوع' : 'Back'), findsOneWidget);
       });
 
       testWidgets('$language lesson hides the counter and retains scoring', (
@@ -167,20 +228,16 @@ void main() {
         );
         final s = tester.element(find.byType(LessonPage)).s;
         expect(find.byTooltip(ar ? 'إغلاق' : 'Close'), findsOneWidget);
-        await tester.tap(find.text(s.t('startLevel')));
-        await tester.pumpAndSettle();
+        await _tap(tester, s.t('startLevel'));
         expect(find.byType(QuestionView), findsOneWidget);
         expect(find.byIcon(Icons.favorite), findsNothing);
         expect(find.byTooltip(ar ? 'إغلاق' : 'Close'), findsOneWidget);
 
-        await tester.tap(find.text('B'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(s.t('check')));
-        await tester.pumpAndSettle();
+        await _tap(tester, 'B');
+        await _tap(tester, s.t('check'));
         expect(find.text(s.t('correctExclaim')), findsOneWidget);
         expect(find.byIcon(Icons.favorite), findsNothing);
-        await tester.tap(find.text(s.t('next')));
-        await tester.pumpAndSettle();
+        await _tap(tester, s.t('next'));
         expect(find.text(s.t('levelComplete')), findsOneWidget);
         expect(find.text(s.t('hearts')), findsOneWidget);
         expect(find.text('5'), findsOneWidget);
@@ -193,44 +250,7 @@ void main() {
     testWidgets('hidden lesson counter still enforces the mistake budget', (
       tester,
     ) async {
-      final course = buildCourse(
-        levels: [
-          buildLevel(
-            questions: List.generate(
-              6,
-              (index) => choiceQuestion(id: 'q$index'),
-            ),
-          ),
-        ],
-      );
-      await _pumpScreen(
-        tester,
-        services,
-        LessonPage(course: course, levelIndex: 0),
-      );
-      await tester.tap(find.text('START LEVEL'));
-      await tester.pumpAndSettle();
-
-      for (var attempt = 0; attempt < 5; attempt++) {
-        expect(find.byType(QuestionView), findsOneWidget);
-        expect(find.byIcon(Icons.favorite), findsNothing);
-        await tester.tap(find.text('A'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('CHECK'));
-        await tester.pumpAndSettle();
-        expect(find.byIcon(Icons.favorite), findsNothing);
-        await tester.tap(find.text('NEXT'));
-        await tester.pumpAndSettle();
-      }
-
-      expect(find.text('Out of hearts!'), findsOneWidget);
-      expect(find.text('Score: 0 / 6'), findsOneWidget);
-      expect(find.text('Hearts'), findsOneWidget);
-      expect(find.byType(QuestionView), findsNothing);
-      expect(services.progress.starsFor(course.id, 0), 0);
-      expect(services.progress.totalXp, 0);
-      expect(services.progress.isFirstAttempt(course.id, 0), isFalse);
-      expect(services.review.cardCount, 5);
+      await _expectLessonMistakeBudget(tester, services);
     });
 
     testWidgets('review page shows the empty state when nothing is due', (

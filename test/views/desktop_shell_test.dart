@@ -31,6 +31,25 @@ Future<void> _expectHintOnHover(
   expect(find.text(hint), findsNothing);
 }
 
+/// Taps [finder] and lets the frame settle.
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+/// Asserts the shell renders exactly one grid, two columns wide.
+void _expectTwoColumnGrids(WidgetTester tester) {
+  final grids = tester
+      .widgetList<GridView>(find.byType(GridView))
+      .map((grid) => grid.gridDelegate)
+      .cast<SliverGridDelegateWithFixedCrossAxisCount>()
+      .toList();
+  expect(grids, hasLength(1));
+  for (final delegate in grids) {
+    expect(delegate.crossAxisCount, 2);
+  }
+}
+
 void main() {
   late AppServices services;
 
@@ -69,28 +88,12 @@ void main() {
       expect(find.text('Algorithm visualizer'), findsNothing);
       expect(find.text('Achievements'), findsNothing);
 
-      final grids = tester
-          .widgetList<GridView>(find.byType(GridView))
-          .map((grid) => grid.gridDelegate)
-          .cast<SliverGridDelegateWithFixedCrossAxisCount>()
-          .toList();
-      expect(grids, hasLength(1));
-      for (final delegate in grids) {
-        expect(delegate.crossAxisCount, 2);
-      }
+      _expectTwoColumnGrids(tester);
     });
 
     testWidgets('medium window uses two columns', (tester) async {
       await pumpShell(tester, size: const Size(1000, 1800));
-      final grids = tester
-          .widgetList<GridView>(find.byType(GridView))
-          .map((grid) => grid.gridDelegate)
-          .cast<SliverGridDelegateWithFixedCrossAxisCount>()
-          .toList();
-      expect(grids, hasLength(1));
-      for (final delegate in grids) {
-        expect(delegate.crossAxisCount, 2);
-      }
+      _expectTwoColumnGrids(tester);
     });
 
     testWidgets('rail switches between home, playground and statistics', (
@@ -98,16 +101,13 @@ void main() {
     ) async {
       await pumpShell(tester);
 
-      await tester.tap(find.text('Playground'));
-      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Playground'));
       expect(find.text('RUN'), findsOneWidget);
 
-      await tester.tap(find.text('Statistics'));
-      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Statistics'));
       expect(find.text('Overall accuracy'), findsOneWidget);
 
-      await tester.tap(find.text('Home'));
-      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Home'));
       expect(find.text('Code Playground'), findsOneWidget);
     });
 
@@ -116,14 +116,11 @@ void main() {
     ) async {
       await pumpShell(tester);
 
-      await tester.tap(find.text('Code Playground'));
-      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Code Playground'));
       expect(find.text('RUN'), findsOneWidget);
 
-      await tester.tap(find.text('Home'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Statistics').last);
-      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Home'));
+      await _tap(tester, find.text('Statistics').last);
       expect(find.text('Overall accuracy'), findsOneWidget);
     });
 
@@ -175,8 +172,7 @@ void main() {
       expect(find.text('Playground'), findsOneWidget);
       expect(find.text('v1.0.0'), findsNothing);
 
-      await tester.tap(find.text('Playground'));
-      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Playground'));
       expect(find.text('RUN'), findsOneWidget);
     });
 
@@ -205,12 +201,9 @@ void main() {
       tester,
     ) async {
       await pumpShell(tester);
-      await tester.tap(find.text('Settings'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('settings-track')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Python').last);
-      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Settings'));
+      await _tap(tester, find.byKey(const ValueKey('settings-track')));
+      await _tap(tester, find.text('Python').last);
 
       expect(find.text('Active Track: Python'), findsOneWidget);
       expect(find.text('Active Track: C'), findsNothing);
@@ -223,14 +216,11 @@ void main() {
         tester,
       ) async {
         await pumpShell(tester, size: size);
-        await tester.tap(find.text('Playground'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Algorithm Trace'));
-        await tester.pumpAndSettle();
+        await _tap(tester, find.text('Playground'));
+        await _tap(tester, find.text('Algorithm Trace'));
         await tester.tap(find.byKey(const ValueKey('trace-run')));
         await tester.pump(const Duration(milliseconds: 700));
-        await tester.tap(find.text('Home'));
-        await tester.pumpAndSettle();
+        await _tap(tester, find.text('Home'));
         final status = find.byKey(
           const ValueKey('trace-status'),
           skipOffstage: false,
@@ -239,8 +229,7 @@ void main() {
         expect(paused, startsWith('Paused'));
         await tester.pump(const Duration(seconds: 3));
         expect(tester.widget<Text>(status).data, paused);
-        await tester.tap(find.text('Playground'));
-        await tester.pumpAndSettle();
+        await _tap(tester, find.text('Playground'));
         expect(tester.widget<Text>(status).data, paused);
         expect(tester.takeException(), isNull);
       });

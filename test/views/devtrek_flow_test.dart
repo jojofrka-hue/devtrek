@@ -35,6 +35,57 @@ CourseRepository _tracksRepository() => shortRepository([
   ]),
 ]);
 
+/// The three difficulty chips shown on guided level titles, bilingual.
+const _difficulties = [
+  (en: 'Beginner', ar: 'مبتدئ'),
+  (en: 'Intermediate', ar: 'متوسط'),
+  (en: 'Advanced', ar: 'متقدم'),
+];
+
+/// A C course whose level titles embed the difficulty word, used to prove the
+/// guided path shows the level title without a duplicated difficulty chip.
+CourseRepository _difficultyRepository() => shortRepository([
+  shortCourse('c', 'C Foundations', [
+    for (var i = 0; i < _difficulties.length; i++)
+      shortLevel('c-${i + 1}', 'Level ${i + 1}: ${_difficulties[i].en}', [
+        shortQuestion('c-${i + 1}-1', type: QType.choice),
+      ], titleAr: 'المستوى ${i + 1}: ${_difficulties[i].ar}'),
+  ]),
+]);
+
+/// Asserts each difficulty appears only inside its level title, never as a
+/// standalone chip, in the active language.
+void _expectDifficultyTitlesAbsent({required bool ar}) {
+  for (var i = 0; i < _difficulties.length; i++) {
+    final label = ar ? _difficulties[i].ar : _difficulties[i].en;
+    final title = ar ? 'المستوى ${i + 1}: $label' : 'Level ${i + 1}: $label';
+    expect(find.text(title), findsOneWidget);
+    expect(find.text(label), findsNothing);
+  }
+}
+
+/// Taps the text labelled [label] (first/last match when asked) and settles.
+Future<void> _tapLabel(
+  WidgetTester tester,
+  String label, {
+  bool first = false,
+  bool last = false,
+}) async {
+  final finder = first
+      ? find.text(label).first
+      : last
+      ? find.text(label).last
+      : find.text(label);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+/// Taps the widget carrying [key] and settles.
+Future<void> _tapKey(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(ValueKey(key)));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   late AppServices services;
 
@@ -84,10 +135,8 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'Sara');
       await tester.pump();
-      await tester.tap(find.text('Python'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Start your journey'));
-      await tester.pumpAndSettle();
+      await _tapLabel(tester, 'Python');
+      await _tapLabel(tester, 'Start your journey');
 
       expect(services.profile.onboarded, isTrue);
       expect(services.profile.name, 'Sara');
@@ -106,16 +155,12 @@ void main() {
       expect(find.text('Python'), findsNothing);
       expect(services.profile.favoriteCourse, 'c');
 
-      await tester.tap(find.text('Settings'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('settings-track')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Python').last);
-      await tester.pumpAndSettle();
+      await _tapLabel(tester, 'Settings');
+      await _tapKey(tester, 'settings-track');
+      await _tapLabel(tester, 'Python', last: true);
 
       expect(services.profile.favoriteCourse, 'python');
-      await tester.tap(find.text('Learning'));
-      await tester.pumpAndSettle();
+      await _tapLabel(tester, 'Learning');
       expect(find.text('Python Basics'), findsOneWidget);
       expect(find.text('Basics of C'), findsNothing);
     });
@@ -128,8 +173,7 @@ void main() {
       await completeOnboarding('c');
       await pumpShell(tester);
 
-      await tester.tap(find.text('Learning'));
-      await tester.pumpAndSettle();
+      await _tapLabel(tester, 'Learning');
 
       expect(find.text('Guided Path'), findsOneWidget);
       expect(find.text('Levels Bank'), findsOneWidget);
@@ -146,38 +190,13 @@ void main() {
       testWidgets('guided level titles do not repeat difficulty in $locale', (
         tester,
       ) async {
-        const difficulties = [
-          (en: 'Beginner', ar: 'مبتدئ'),
-          (en: 'Intermediate', ar: 'متوسط'),
-          (en: 'Advanced', ar: 'متقدم'),
-        ];
-        services = await installServices(
-          repository: shortRepository([
-            shortCourse('c', 'C Foundations', [
-              for (var i = 0; i < difficulties.length; i++)
-                shortLevel(
-                  'c-${i + 1}',
-                  'Level ${i + 1}: ${difficulties[i].en}',
-                  [shortQuestion('c-${i + 1}-1', type: QType.choice)],
-                  titleAr: 'المستوى ${i + 1}: ${difficulties[i].ar}',
-                ),
-            ]),
-          ]),
-        );
+        services = await installServices(repository: _difficultyRepository());
         await completeOnboarding('c');
         await pumpAt(tester, buildShell(), locale: locale);
         final ar = locale.languageCode == 'ar';
-        await tester.tap(find.text(ar ? 'التعلم' : 'Learning'));
-        await tester.pumpAndSettle();
+        await _tapLabel(tester, ar ? 'التعلم' : 'Learning');
 
-        for (var i = 0; i < difficulties.length; i++) {
-          final label = ar ? difficulties[i].ar : difficulties[i].en;
-          final title = ar
-              ? 'المستوى ${i + 1}: $label'
-              : 'Level ${i + 1}: $label';
-          expect(find.text(title), findsOneWidget);
-          expect(find.text(label), findsNothing);
-        }
+        _expectDifficultyTitlesAbsent(ar: ar);
         expect(find.byIcon(Icons.lock_rounded), findsNWidgets(2));
         expect(tester.takeException(), isNull);
       });
@@ -189,10 +208,8 @@ void main() {
       await completeOnboarding('c');
       await pumpShell(tester);
 
-      await tester.tap(find.text('Learning'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Levels Bank'));
-      await tester.pumpAndSettle();
+      await _tapLabel(tester, 'Learning');
+      await _tapLabel(tester, 'Levels Bank');
 
       // Every question of every level is listed, not the three level cards.
       expect(find.text('5 exercises'), findsOneWidget);
@@ -200,15 +217,13 @@ void main() {
       expect(find.text('Beginner'), findsWidgets);
       expect(find.text('Advanced'), findsWidgets);
 
-      await tester.tap(find.text('Advanced').first);
-      await tester.pumpAndSettle();
+      await _tapLabel(tester, 'Advanced', first: true);
       expect(find.text('1 exercise'), findsOneWidget);
       expect(find.text('Pick one'), findsOneWidget);
       expect(find.text('Memory Mastery'), findsOneWidget);
       expect(find.text('Basics of C'), findsNothing);
 
-      await tester.tap(find.text('Pick one'));
-      await tester.pumpAndSettle();
+      await _tapLabel(tester, 'Pick one');
       expect(find.byType(ExerciseView), findsOneWidget);
     });
 
@@ -216,8 +231,7 @@ void main() {
       await completeOnboarding('machine');
       await pumpShell(tester);
 
-      await tester.tap(find.text('Learning'));
-      await tester.pumpAndSettle();
+      await _tapLabel(tester, 'Learning');
 
       expect(find.text('Machine Structure'), findsWidgets);
       expect(find.textContaining('Von Neumann'), findsWidgets);

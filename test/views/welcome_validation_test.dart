@@ -184,6 +184,25 @@ void main() {
     );
   }
 
+  /// Rebuilds from [prefs] and pumps the resulting app, for the assertions that
+  /// check what survived a round trip to disk.
+  Future<void> pumpRestored(
+    WidgetTester tester,
+    SharedPreferences prefs,
+  ) async {
+    await prefs.reload();
+    final restored = await installServices(store: PrefsStore(prefs));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(app(restored));
+    await tester.pumpAndSettle();
+  }
+
+  void expectWelcomeShown(WidgetTester tester) {
+    expect(find.byType(DevTrekOnboarding), findsOneWidget);
+    expect(find.byType(HomeView), findsNothing);
+    expect(tester.takeException(), isNull);
+  }
+
   /// Walks the welcome form in [code] and checks the write reached disk.
   Future<void> completeOnboarding(
     WidgetTester tester,
@@ -270,179 +289,180 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  for (final code in ['en', 'fr', 'ar']) {
-    for (final width in [360.0, 900.0, 1280.0]) {
-      testWidgets('$code onboarding and persisted Dashboard at $width', (
-        tester,
-      ) async {
-        final (services, prefs) = await freshPrefsServices();
-        await pump(tester, app(services, scale: 1.2), width: width);
-        final name = code == 'ar' ? 'سارة أحمد' : 'Émilie Martin';
-        await completeOnboarding(
+  group('welcome onboarding, persistence and restore', () {
+    for (final code in ['en', 'fr', 'ar']) {
+      for (final width in [360.0, 900.0, 1280.0]) {
+        testWidgets('$code onboarding and persisted Dashboard at $width', (
           tester,
-          services,
-          prefs,
-          code: code,
-          name: name,
+        ) async {
+          final (services, prefs) = await freshPrefsServices();
+          await pump(tester, app(services, scale: 1.2), width: width);
+          final name = code == 'ar' ? 'سارة أحمد' : 'Émilie Martin';
+          await completeOnboarding(
+            tester,
+            services,
+            prefs,
+            code: code,
+            name: name,
+          );
+          expectDashboard(tester, AppStrings(code), name);
+          await expectRestored(tester, prefs, 1.2, code: code, name: name);
+        });
+      }
+    }
+
+    testWidgets(
+      'language preview preserves name without finishing onboarding',
+      (tester) async {
+        final services = await installServices(store: MemoryStore());
+        await pump(tester, app(services));
+        await tester.enterText(nameField, 'Ada Lovelace');
+        for (final code in ['ar', 'fr', 'en']) {
+          await chooseLanguage(tester, code);
+          expect(
+            tester.widget<TextField>(nameField).controller!.text,
+            'Ada Lovelace',
+          );
+          expect(services.profile.onboarded, isFalse);
+          expect(find.text(AppStrings(code).t('welcomeTitle')), findsOneWidget);
+        }
+      },
+    );
+
+    testWidgets(
+      'saving blocks duplicate submission and retries failed storage',
+      (tester) async {
+        final store = FailingStore();
+        final services = await installServices(store: store);
+        await pump(tester, app(services));
+        await tester.enterText(nameField, 'Retry User');
+        await chooseLanguage(tester, 'fr');
+        await tap(tester, startButton);
+        expect(services.profile.onboarded, isFalse);
+        expect(
+          find.text(const AppStrings('fr').t('saveProfileError')),
+          findsOneWidget,
         );
-        expectDashboard(tester, AppStrings(code), name);
-        await expectRestored(tester, prefs, 1.2, code: code, name: name);
-      });
-    }
-  }
-
-  testWidgets('language preview preserves name without finishing onboarding', (
-    tester,
-  ) async {
-    final services = await installServices(store: MemoryStore());
-    await pump(tester, app(services));
-    await tester.enterText(nameField, 'Ada Lovelace');
-    for (final code in ['ar', 'fr', 'en']) {
-      await chooseLanguage(tester, code);
-      expect(
-        tester.widget<TextField>(nameField).controller!.text,
-        'Ada Lovelace',
-      );
-      expect(services.profile.onboarded, isFalse);
-      expect(find.text(AppStrings(code).t('welcomeTitle')), findsOneWidget);
-    }
-  });
-
-  testWidgets('saving blocks duplicate submission and retries failed storage', (
-    tester,
-  ) async {
-    final store = FailingStore();
-    final services = await installServices(store: store);
-    await pump(tester, app(services));
-    await tester.enterText(nameField, 'Retry User');
-    await chooseLanguage(tester, 'fr');
-    await tap(tester, startButton);
-    expect(services.profile.onboarded, isFalse);
-    expect(
-      find.text(const AppStrings('fr').t('saveProfileError')),
-      findsOneWidget,
+        expect(tester.widget<FilledButton>(startButton).onPressed, isNotNull);
+        store.fail = false;
+        await tap(tester, startButton);
+        expect(store.getString('settings.language'), 'fr');
+        expect(services.profile.onboarded, isTrue);
+      },
     );
-    expect(tester.widget<FilledButton>(startButton).onPressed, isNotNull);
-    store.fail = false;
-    await tap(tester, startButton);
-    expect(store.getString('settings.language'), 'fr');
-    expect(services.profile.onboarded, isTrue);
-  });
 
-  testWidgets('Dashboard waits until preferences finish saving', (
-    tester,
-  ) async {
-    final store = DelayedStore();
-    final services = await installServices(store: store);
-    await pump(tester, app(services));
-    await tester.enterText(nameField, 'Pending User');
-    await chooseLanguage(tester, 'fr');
-    // Only a single pump here: settling would await the blocked write and the
-    // pending state this test exists to observe would already be gone.
-    await tester.ensureVisible(startButton);
-    await tester.pumpAndSettle();
-    await tester.tap(startButton);
-    await tester.pump();
-    expect(tester.widget<FilledButton>(startButton).onPressed, isNull);
-    expect(find.byType(HomeView), findsNothing);
-    expect(tester.widget<TextField>(nameField).enabled, isFalse);
-    store.ready.complete();
-    await tester.pumpAndSettle();
-    expect(find.byType(HomeView), findsOneWidget);
-  });
-
-  testWidgets('Settings has no language picker and reset returns to welcome', (
-    tester,
-  ) async {
-    final (services, prefs) = await freshPrefsServices();
-    await onboardInFrench(services, 'Saved User');
-    await pump(tester, app(services));
-    await tap(tester, find.byIcon(Icons.settings_outlined).first);
-    const s = AppStrings('fr');
-    expect(find.byType(SettingsPage), findsOneWidget);
-    expect(find.text('English'), findsNothing);
-    expect(find.text('العربية'), findsNothing);
-    expect(find.text('Français'), findsNothing);
-    expect(find.byType(SwitchListTile), findsOneWidget);
-    expect(
-      Theme.of(tester.element(find.byType(SettingsPage))).brightness,
-      Brightness.dark,
-    );
-    await tap(tester, find.text(s.t('rerunSetup')));
-    expect(
-      Theme.of(tester.element(find.byType(AlertDialog))).brightness,
-      Brightness.dark,
-    );
-    await tap(tester, find.text(s.t('cancel')));
-    expect(services.profile.onboarded, isTrue);
-    expect(find.byType(SettingsPage), findsOneWidget);
-    await tap(tester, find.text(s.t('rerunSetup')));
-    await tap(tester, find.text(s.t('confirm')));
-    expect(find.byType(DevTrekOnboarding), findsOneWidget);
-    expect(find.byType(SettingsPage), findsNothing);
-    expect(find.text(s.t('welcomeTitle')), findsOneWidget);
-    expect(prefs.getBool('onboarded'), isFalse);
-    expect(prefs.getString('userName'), '');
-    expect(prefs.getString('settings.language'), 'fr');
-    expect(services.progress.totalXp, 0);
-    expect(tester.takeException(), isNull);
-
-    await prefs.reload();
-    final restored = await installServices(store: PrefsStore(prefs));
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(app(restored));
-    await tester.pumpAndSettle();
-    expect(find.byType(DevTrekOnboarding), findsOneWidget);
-    expect(find.byType(HomeView), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets(
-    'production app supports French and rejects incomplete saved profile',
-    (tester) async {
-      final store = MemoryStore();
-      await store.setBool('onboarded', true);
-      await store.setString('userName', '   ');
-      await store.setString('settings.language', 'fr');
+    testWidgets('Dashboard waits until preferences finish saving', (
+      tester,
+    ) async {
+      final store = DelayedStore();
       final services = await installServices(store: store);
-      await pump(tester, CodingQuestApp(services: services));
-      expect(find.byType(DevTrekOnboarding), findsOneWidget);
-      expect(
-        find.text(const AppStrings('fr').t('welcomeTitle')),
-        findsOneWidget,
-      );
-      final materialApp = tester.widget<MaterialApp>(find.byType(MaterialApp));
-      expect(materialApp.supportedLocales, contains(const Locale('fr')));
-      expect(materialApp.theme?.brightness, Brightness.dark);
-      expect(materialApp.themeMode, ThemeMode.dark);
-      expect(materialApp.title, 'DevTrek');
-    },
-  );
+      await pump(tester, app(services));
+      await tester.enterText(nameField, 'Pending User');
+      await chooseLanguage(tester, 'fr');
+      // Only a single pump here: settling would await the blocked write and the
+      // pending state this test exists to observe would already be gone.
+      await tester.ensureVisible(startButton);
+      await tester.pumpAndSettle();
+      await tester.tap(startButton);
+      await tester.pump();
+      expect(tester.widget<FilledButton>(startButton).onPressed, isNull);
+      expect(find.byType(HomeView), findsNothing);
+      expect(tester.widget<TextField>(nameField).enabled, isFalse);
+      store.ready.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeView), findsOneWidget);
+    });
 
-  testWidgets('long names and course/tool navigation still work', (
-    tester,
-  ) async {
-    final services = await installServices(store: MemoryStore());
-    await onboardInFrench(services, List.filled(12, 'Émilie').join(' '));
-    await pump(tester, app(services, scale: 1.2), width: 360);
-    expect(find.textContaining('Bienvenue, Émilie'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.scrollUntilVisible(
-      find.text('Atelier de code'),
-      400,
-      scrollable: find
-          .descendant(
-            of: find.byType(HomeView),
-            matching: find.byType(Scrollable),
-          )
-          .first,
+    testWidgets(
+      'Settings has no language picker and reset returns to welcome',
+      (tester) async {
+        final (services, prefs) = await freshPrefsServices();
+        await onboardInFrench(services, 'Saved User');
+        await pump(tester, app(services));
+        await tap(tester, find.byIcon(Icons.settings_outlined).first);
+        const s = AppStrings('fr');
+        expect(find.byType(SettingsPage), findsOneWidget);
+        expect(find.text('English'), findsNothing);
+        expect(find.text('العربية'), findsNothing);
+        expect(find.text('Français'), findsNothing);
+        expect(find.byType(SwitchListTile), findsOneWidget);
+        expect(
+          Theme.of(tester.element(find.byType(SettingsPage))).brightness,
+          Brightness.dark,
+        );
+        await tap(tester, find.text(s.t('rerunSetup')));
+        expect(
+          Theme.of(tester.element(find.byType(AlertDialog))).brightness,
+          Brightness.dark,
+        );
+        await tap(tester, find.text(s.t('cancel')));
+        expect(services.profile.onboarded, isTrue);
+        expect(find.byType(SettingsPage), findsOneWidget);
+        await tap(tester, find.text(s.t('rerunSetup')));
+        await tap(tester, find.text(s.t('confirm')));
+        expect(find.byType(DevTrekOnboarding), findsOneWidget);
+        expect(find.byType(SettingsPage), findsNothing);
+        expect(find.text(s.t('welcomeTitle')), findsOneWidget);
+        expect(prefs.getBool('onboarded'), isFalse);
+        expect(prefs.getString('userName'), '');
+        expect(prefs.getString('settings.language'), 'fr');
+        expect(services.progress.totalXp, 0);
+        expect(tester.takeException(), isNull);
+
+        await pumpRestored(tester, prefs);
+        expectWelcomeShown(tester);
+      },
     );
-    await tap(tester, find.text('Atelier de code'));
-    expect(find.text(const AppStrings('fr').t('run')), findsOneWidget);
-    await tap(tester, find.text('Accueil'));
-    expect(find.byType(HomeView), findsOneWidget);
-    await tap(tester, find.text(const AppStrings('fr').t('navStats')).last);
-    expect(find.byType(DevTrekOnboarding), findsNothing);
-    expect(tester.takeException(), isNull);
+
+    testWidgets(
+      'production app supports French and rejects incomplete saved profile',
+      (tester) async {
+        final store = MemoryStore();
+        await store.setBool('onboarded', true);
+        await store.setString('userName', '   ');
+        await store.setString('settings.language', 'fr');
+        final services = await installServices(store: store);
+        await pump(tester, CodingQuestApp(services: services));
+        expect(find.byType(DevTrekOnboarding), findsOneWidget);
+        expect(
+          find.text(const AppStrings('fr').t('welcomeTitle')),
+          findsOneWidget,
+        );
+        final materialApp = tester.widget<MaterialApp>(
+          find.byType(MaterialApp),
+        );
+        expect(materialApp.supportedLocales, contains(const Locale('fr')));
+        expect(materialApp.theme?.brightness, Brightness.dark);
+        expect(materialApp.themeMode, ThemeMode.dark);
+        expect(materialApp.title, 'DevTrek');
+      },
+    );
+
+    testWidgets('long names and course/tool navigation still work', (
+      tester,
+    ) async {
+      final services = await installServices(store: MemoryStore());
+      await onboardInFrench(services, List.filled(12, 'Émilie').join(' '));
+      await pump(tester, app(services, scale: 1.2), width: 360);
+      expect(find.textContaining('Bienvenue, Émilie'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.scrollUntilVisible(
+        find.text('Atelier de code'),
+        400,
+        scrollable: find
+            .descendant(
+              of: find.byType(HomeView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tap(tester, find.text('Atelier de code'));
+      expect(find.text(const AppStrings('fr').t('run')), findsOneWidget);
+      await tap(tester, find.text('Accueil'));
+      expect(find.byType(HomeView), findsOneWidget);
+      await tap(tester, find.text(const AppStrings('fr').t('navStats')).last);
+      expect(find.byType(DevTrekOnboarding), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
