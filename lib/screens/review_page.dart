@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../views/desktop_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/question_view.dart';
+import 'review_done_view.dart';
 
 /// Leitner review session that replays only the cards whose interval is due.
 ///
@@ -151,7 +152,16 @@ class _ReviewPageState extends State<ReviewPage> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
-            child: _finished ? _buildDone(s) : _buildReview(s),
+            child: _finished
+                ? ReviewDoneView(
+                    startedWithCards: _startedWithCards,
+                    correct: _correct,
+                    reviewed: _reviewed,
+                    badges: _badges,
+                    nextDue: context.services.review.nextDueDate,
+                    onRestart: _restart,
+                  )
+                : _buildReview(s),
           ),
         ),
       ),
@@ -325,97 +335,4 @@ class _ReviewPageState extends State<ReviewPage> {
   /// which it owns because every question type answers differently.
   VoidCallback? get _checkIfReady =>
       (_viewKey.currentState?.canCheck ?? false) ? _check : null;
-
-  Widget _buildDone(AppStrings s) {
-    final palette = desktopPalette(context);
-    final nextDue = context.services.review.nextDueDate;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            _startedWithCards ? Icons.task_alt : Icons.nights_stay,
-            size: 82,
-            color: _startedWithCards ? green : Colors.indigo,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            _startedWithCards ? s.t('reviewComplete') : s.t('reviewEmpty'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
-          ),
-          if (_startedWithCards) ..._scoreLine(s),
-          if (nextDue != null) ..._nextDueLine(s, palette, nextDue),
-          if (_badges.isNotEmpty) ..._badgeChips(s, palette),
-          const SizedBox(height: 22),
-          BigButton(label: s.t('reviewAgain'), onPressed: _restart),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(
-                s.t('back'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _scoreLine(AppStrings s) => [
-    const SizedBox(height: 8),
-    Text(
-      '${s.t('scoreLabel')}: $_correct / $_reviewed',
-      style: const TextStyle(fontSize: 18),
-    ),
-  ];
-
-  /// Hand-formatted YYYY-MM-DD: the app avoids a date formatter so the locale
-  /// cannot reorder a date the user reads as a schedule.
-  List<Widget> _nextDueLine(
-    AppStrings s,
-    DesktopPalette palette,
-    DateTime due,
-  ) {
-    final month = due.month.toString().padLeft(2, '0');
-    final day = due.day.toString().padLeft(2, '0');
-    return [
-      const SizedBox(height: 10),
-      Text(
-        '${s.t('reviewNextDue')}: ${due.year}-$month-$day',
-        style: TextStyle(color: palette.subtle),
-      ),
-    ];
-  }
-
-  List<Widget> _badgeChips(AppStrings s, DesktopPalette palette) => [
-    const SizedBox(height: 14),
-    Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      alignment: WrapAlignment.center,
-      children: [
-        for (final badge in _badges)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: Color.alphaBlend(
-                amber.withValues(alpha: 0.15),
-                palette.card,
-              ),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              '${badge.icon} ${badge.titleFor(s.isArabic)}',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-            ),
-          ),
-      ],
-    ),
-  ];
 }
