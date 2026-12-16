@@ -1,6 +1,21 @@
 import 'package:coding_quest/machine_structure/machine_lessons.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// Asserts one quiz is bilingual, has aligned option lists, non-empty options
+/// and an in-range correct index.
+void _expectQuiz(MachineQuiz quiz) {
+  expect(quiz.optionsEn.length, quiz.optionsAr.length);
+  expect(quiz.optionsEn.length, greaterThanOrEqualTo(2));
+  expect(quiz.correctIndex, inInclusiveRange(0, quiz.optionsEn.length - 1));
+  expect(quiz.questionEn, isNotEmpty);
+  expect(quiz.questionAr, isNotEmpty);
+  expect(quiz.explanationEn, isNotEmpty);
+  expect(quiz.explanationAr, isNotEmpty);
+  for (final option in [...quiz.optionsEn, ...quiz.optionsAr]) {
+    expect(option, isNotEmpty);
+  }
+}
+
 void main() {
   test('catalog covers the core architecture topics', () {
     expect(machineLessons.length, greaterThanOrEqualTo(6));
@@ -37,19 +52,7 @@ void main() {
   test('quiz options align across languages and answers are valid', () {
     for (final lesson in machineLessons) {
       for (final quiz in lesson.quiz) {
-        expect(quiz.optionsEn.length, quiz.optionsAr.length);
-        expect(quiz.optionsEn.length, greaterThanOrEqualTo(2));
-        expect(
-          quiz.correctIndex,
-          inInclusiveRange(0, quiz.optionsEn.length - 1),
-        );
-        expect(quiz.questionEn, isNotEmpty);
-        expect(quiz.questionAr, isNotEmpty);
-        expect(quiz.explanationEn, isNotEmpty);
-        expect(quiz.explanationAr, isNotEmpty);
-        for (final option in [...quiz.optionsEn, ...quiz.optionsAr]) {
-          expect(option, isNotEmpty);
-        }
+        _expectQuiz(quiz);
       }
     }
   });

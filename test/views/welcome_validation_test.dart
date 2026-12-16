@@ -39,31 +39,42 @@ class DelayedStore extends MemoryStore {
   }
 }
 
+/// Locale code -> dictionary file name, mirroring lib/i18n's one-file-per-locale
+/// layout. The list is the test's own contract, so a renamed file fails here
+/// rather than silently checking nothing.
+const _localeFiles = {
+  'en': 'strings_en',
+  'ar': 'strings_ar',
+  'fr': 'strings_fr',
+};
+
+final _mapPattern = RegExp(
+  r'const Map<String, String> \w+ = \{([\s\S]*?)\n\};',
+);
+
+/// The `'key':` entries declared in [locale]'s string-table file.
+List<String> _stringTableEntries(String locale) {
+  final source = File('lib/i18n/${_localeFiles[locale]}.dart')
+      .readAsStringSync();
+  final table = _mapPattern.firstMatch(source);
+  expect(table, isNotNull, reason: 'no string table for $locale');
+  return RegExp(
+    r"^\s*'([^']+)':",
+    multiLine: true,
+  ).allMatches(table![1]!).map((entry) => entry[1]!).toList();
+}
+
+/// The `{placeholder}` tokens used by a localized string.
+Set<String> _placeholderNames(String text) =>
+    RegExp(r'\{[^}]+\}').allMatches(text).map((match) => match[0]!).toSet();
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('all locales have matching keys and substitution placeholders', () {
-    // One file per locale since the tables outgrew a single source; the locale
-    // list is the test's own contract, so a renamed file fails here rather than
-    // silently checking nothing.
-    const localeFiles = {
-      'en': 'strings_en',
-      'ar': 'strings_ar',
-      'fr': 'strings_fr',
-    };
-    final mapPattern = RegExp(
-      r'const Map<String, String> \w+ = \{([\s\S]*?)\n\};',
-    );
     Set<String>? englishKeys;
-    for (final locale in localeFiles.keys) {
-      final source = File('lib/i18n/${localeFiles[locale]}.dart')
-          .readAsStringSync();
-      final table = mapPattern.firstMatch(source);
-      expect(table, isNotNull, reason: 'no string table for $locale');
-      final entries = RegExp(
-        r"^\s*'([^']+)':",
-        multiLine: true,
-      ).allMatches(table![1]!).map((entry) => entry[1]!).toList();
+    for (final locale in _localeFiles.keys) {
+      final entries = _stringTableEntries(locale);
       final keys = entries.toSet();
       expect(
         entries.length,
@@ -73,14 +84,9 @@ void main() {
       englishKeys ??= keys;
       expect(keys, englishKeys, reason: '$locale keys differ from English');
       for (final key in keys) {
-        Set<String> placeholders(String text) =>
-            RegExp(r'\{[^}]+\}')
-                .allMatches(text)
-                .map((match) => match[0]!)
-                .toSet();
         expect(
-          placeholders(AppStrings(locale).t(key)),
-          placeholders(const AppStrings('en').t(key)),
+          _placeholderNames(AppStrings(locale).t(key)),
+          _placeholderNames(const AppStrings('en').t(key)),
         );
       }
     }
