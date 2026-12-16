@@ -29,28 +29,13 @@ class BugHuntPage extends StatelessWidget {
             return ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
               children: [
-                Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.arrow_back),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        s.t('bugHuntTitle'),
-                        style: const TextStyle(
-                          fontSize: 23,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    StatPill(
-                      icon: Icons.bug_report,
-                      text: '${services.bugHunt.solvedCount}/${tasks.length}',
-                      color: red,
-                    ),
-                  ],
+                PageHeader(
+                  title: s.t('bugHuntTitle'),
+                  trailing: StatPill(
+                    icon: Icons.bug_report,
+                    text: '${services.bugHunt.solvedCount}/${tasks.length}',
+                    color: red,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(

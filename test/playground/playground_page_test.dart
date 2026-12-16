@@ -19,6 +19,11 @@ void main() {
     size: tallViewport,
   );
 
+  Future<void> tap(WidgetTester tester, String label) async {
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('renders language switch and toolchain status', (tester) async {
     await pumpPage(tester);
     expect(find.text('Code Playground'), findsOneWidget);
@@ -31,11 +36,9 @@ void main() {
     tester,
   ) async {
     await pumpPage(tester);
-    await tester.tap(find.text('Python'));
-    await tester.pumpAndSettle();
+    await tap(tester, 'Python');
     await tester.enterText(find.byType(TextField).first, 'print(1)');
-    await tester.tap(find.text('RUN'));
-    await tester.pumpAndSettle();
+    await tap(tester, 'RUN');
     expect(find.textContaining('Python is not installed'), findsNWidgets(2));
   });
 }

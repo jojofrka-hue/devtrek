@@ -308,3 +308,84 @@ class StatPill extends StatelessWidget {
     );
   }
 }
+
+/// Detail-page header: a back action, a bold title and optional trailing
+/// content. [titleFontSize], [iconColor] and [padding] absorb the small
+/// differences between pages so the back affordance and title stay consistent.
+class PageHeader extends StatelessWidget {
+  const PageHeader({
+    super.key,
+    required this.title,
+    this.trailing,
+    this.titleFontSize = 23,
+    this.iconColor,
+    this.padding,
+  });
+
+  final String title;
+  final Widget? trailing;
+  final double titleFontSize;
+  final Color? iconColor;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Row(
+      children: [
+        IconButton(
+          icon: Icon(Icons.arrow_back, color: iconColor),
+          onPressed: () => Navigator.pop(context),
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: titleFontSize,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        ?trailing,
+      ],
+    );
+    return padding == null ? row : Padding(padding: padding!, child: row);
+  }
+}
+
+/// Bordered, low-emphasis card for empty/notice states: a muted icon followed
+/// by muted text. [padding] absorbs the small per-view difference.
+class NoticeCard extends StatelessWidget {
+  const NoticeCard({
+    super.key,
+    required this.icon,
+    required this.message,
+    this.padding = 20,
+  });
+
+  final IconData icon;
+  final String message;
+  final double padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = desktopPalette(context);
+    return Container(
+      padding: EdgeInsets.all(padding),
+      decoration: BoxDecoration(
+        color: palette.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: palette.cardBorder, width: 1.5),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: palette.subtle),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(message, style: TextStyle(color: palette.subtle)),
+          ),
+        ],
+      ),
+    );
+  }
+}

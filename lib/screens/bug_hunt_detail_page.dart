@@ -148,23 +148,11 @@ class _BugHuntDetailPageState extends State<BugHuntDetailPage> {
   }
 
   Widget _topBar(AppStrings s, DesktopPalette palette) {
-    return Padding(
+    return PageHeader(
+      title: task.titleFor(s.isArabic),
+      titleFontSize: 19,
       padding: const EdgeInsetsDirectional.fromSTEB(6, 8, 14, 4),
-      child: Row(
-        children: [
-          IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => Navigator.pop(context),
-          ),
-          Expanded(
-            child: Text(
-              task.titleFor(s.isArabic),
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-            ),
-          ),
-          _languageTag(palette),
-        ],
-      ),
+      trailing: _languageTag(palette),
     );
   }
 

@@ -22,6 +22,11 @@ void main() {
     ),
   );
 
+  Future<void> tap(WidgetTester tester, String label) async {
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('renders registers, memory, controls and a ready status', (
     tester,
   ) async {
@@ -41,8 +46,7 @@ void main() {
   testWidgets('a single step executes MOV and logs the effect', (tester) async {
     await pumpTracker(tester);
 
-    await tester.tap(find.text('Step'));
-    await tester.pumpAndSettle();
+    await tap(tester, 'Step');
 
     expect(find.textContaining('R0 = 5'), findsOneWidget);
     expect(find.textContaining('· 1 steps'), findsOneWidget);
@@ -51,10 +55,8 @@ void main() {
   testWidgets('reset clears the machine back to ready', (tester) async {
     await pumpTracker(tester);
 
-    await tester.tap(find.text('Step'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Reset'));
-    await tester.pumpAndSettle();
+    await tap(tester, 'Step');
+    await tap(tester, 'Reset');
 
     expect(find.text('Press Step to begin'), findsOneWidget);
     expect(find.textContaining('READY'), findsOneWidget);

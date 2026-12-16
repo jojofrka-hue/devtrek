@@ -108,7 +108,13 @@ class _LearningViewState extends State<LearningView> {
               _tabs(ar),
               const SizedBox(height: 18),
               if (moduleCount == 0)
-                _emptyState(ar, palette)
+                NoticeCard(
+                  icon: Icons.folder_open_rounded,
+                  message: ar
+                      ? 'لا توجد وحدات في هذا المسار بعد.'
+                      : 'This track has no modules yet.',
+                  padding: 24,
+                )
               else if (_tab == 0)
                 ..._guidedModules(context, course, moduleCount)
               else
@@ -207,31 +213,6 @@ class _LearningViewState extends State<LearningView> {
           ),
         ],
       ],
-    );
-  }
-
-  Widget _emptyState(bool ar, DesktopPalette palette) {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: palette.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: palette.cardBorder, width: 1.5),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.folder_open_rounded, color: palette.subtle),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              ar
-                  ? 'لا توجد وحدات في هذا المسار بعد.'
-                  : 'This track has no modules yet.',
-              style: TextStyle(color: palette.subtle),
-            ),
-          ),
-        ],
-      ),
     );
   }
 

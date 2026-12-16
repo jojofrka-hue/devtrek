@@ -7,6 +7,7 @@ import '../services/app_services.dart';
 import '../theme/app_theme.dart';
 import 'desktop_theme.dart';
 import 'desktop_widgets.dart';
+import '../widgets/common.dart';
 
 /// Desktop statistics: accuracy hero, stat-tile grid and per-topic bars.
 ///
@@ -237,27 +238,7 @@ class _NoTopicData extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = desktopPalette(context);
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: palette.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: palette.cardBorder, width: 1.5),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.insights, color: palette.subtle),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              context.s.t('noData'),
-              style: TextStyle(color: palette.subtle),
-            ),
-          ),
-        ],
-      ),
-    );
+    return NoticeCard(icon: Icons.insights, message: context.s.t('noData'));
   }
 }
 

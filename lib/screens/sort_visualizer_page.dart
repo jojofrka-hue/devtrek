@@ -265,21 +265,7 @@ class _SortVisualizerPageState extends State<SortVisualizerPage> {
   }
 
   Widget _topBar(AppStrings s) {
-    return Row(
-      children: [
-        IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(
-            s.t('visualizerTitle'),
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-          ),
-        ),
-      ],
-    );
+    return PageHeader(title: s.t('visualizerTitle'), titleFontSize: 22);
   }
 
   Widget _modeSwitch(AppStrings s) {

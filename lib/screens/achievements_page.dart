@@ -33,7 +33,14 @@ class AchievementsPage extends StatelessWidget {
             return ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
               children: [
-                _Header(unlocked: unlocked.length, total: all.length),
+                PageHeader(
+                  title: context.s.t('achievementsTitle'),
+                  trailing: StatPill(
+                    icon: Icons.military_tech,
+                    text: '${unlocked.length}/${all.length}',
+                    color: AchievementsPage._accent,
+                  ),
+                ),
                 const SizedBox(height: 14),
                 _ProgressCard(unlocked: unlocked.length, total: all.length),
                 const SizedBox(height: 18),
@@ -43,38 +50,6 @@ class AchievementsPage extends StatelessWidget {
           },
         ),
       ),
-    );
-  }
-}
-
-/// Back action, title and the earned/total counter.
-class _Header extends StatelessWidget {
-  const _Header({required this.unlocked, required this.total});
-
-  final int unlocked;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(
-            context.s.t('achievementsTitle'),
-            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
-          ),
-        ),
-        StatPill(
-          icon: Icons.military_tech,
-          text: '$unlocked/$total',
-          color: AchievementsPage._accent,
-        ),
-      ],
     );
   }
 }

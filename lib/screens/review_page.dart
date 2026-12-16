@@ -177,28 +177,14 @@ class _ReviewPageState extends State<ReviewPage> {
 
   Widget _topBar(AppStrings s) {
     final palette = desktopPalette(context);
-    return Padding(
+    return PageHeader(
+      title: s.t('reviewTitle'),
+      titleFontSize: 19,
+      iconColor: palette.subtle,
       padding: const EdgeInsetsDirectional.fromSTEB(6, 8, 16, 8),
-      child: Row(
-        children: [
-          IconButton(
-            icon: Icon(Icons.arrow_back, color: palette.subtle),
-            onPressed: () => Navigator.pop(context),
-          ),
-          Expanded(
-            child: Text(
-              s.t('reviewTitle'),
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-            ),
-          ),
-          Text(
-            '${_index + 1} / ${_queue.length}',
-            style: TextStyle(
-              color: palette.subtle,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
+      trailing: Text(
+        '${_index + 1} / ${_queue.length}',
+        style: TextStyle(color: palette.subtle, fontWeight: FontWeight.bold),
       ),
     );
   }

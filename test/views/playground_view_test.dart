@@ -23,6 +23,11 @@ void main() {
     ),
   );
 
+  Future<void> tap(WidgetTester tester, String label) async {
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets(
     'defaults to the C editor with a single RUN and toolchain status',
     (tester) async {
@@ -41,8 +46,7 @@ void main() {
   testWidgets('Algorithm Trace mode hosts the C visualizer', (tester) async {
     await pumpView(tester);
 
-    await tester.tap(find.text('Algorithm Trace'));
-    await tester.pumpAndSettle();
+    await tap(tester, 'Algorithm Trace');
 
     expect(find.byType(AlgorithmTrace), findsOneWidget);
     expect(find.text('Algorithm & C Execution Visualizer'), findsOneWidget);
@@ -62,8 +66,7 @@ void main() {
       find.byTooltip('Compile and run C locally with the supplied input'),
       findsOneWidget,
     );
-    await tester.tap(find.text('Algorithm Trace'));
-    await tester.pumpAndSettle();
+    await tap(tester, 'Algorithm Trace');
     await tester.tap(find.byKey(const ValueKey('trace-run')));
     await tester.pump(const Duration(milliseconds: 700));
     await tester.tap(find.text('C'));
@@ -81,10 +84,8 @@ void main() {
   ) async {
     await pumpView(tester);
 
-    await tester.tap(find.text('Algorithm Trace'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Python'));
-    await tester.pumpAndSettle();
+    await tap(tester, 'Algorithm Trace');
+    await tap(tester, 'Python');
 
     expect(find.byType(AlgorithmTrace), findsNothing);
     expect(find.text('RUN'), findsOneWidget);
