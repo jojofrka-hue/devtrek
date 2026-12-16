@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:coding_quest/models/bug_task.dart';
 import 'package:coding_quest/models/course.dart';
+import 'package:coding_quest/models/level.dart';
 import 'package:coding_quest/models/question.dart';
 import 'package:coding_quest/services/bug_validation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +54,17 @@ void _checkQuestionBody(Question question) {
   }
 }
 
+/// Per-level content invariants, kept out of the course loop so each course
+/// group reads as one line.
+void _checkLevel(Level level) {
+  expect(level.id, isNotEmpty);
+  expect(level.questions, isNotEmpty, reason: level.id);
+  expect(level.intro, isNotEmpty, reason: level.id);
+  expect(level.introAr, isNotEmpty, reason: level.id);
+  expect(level.keyPointsFor(false), isNotEmpty, reason: level.id);
+  expect(level.keyPointsFor(true), isNotEmpty, reason: level.id);
+}
+
 void main() {
   // Read the asset index once: all three groups below resolve their files
   // through it, so a missing entry fails fast instead of three times.
@@ -73,12 +85,7 @@ void main() {
       for (final course in courses) {
         expect(course.levels, isNotEmpty, reason: course.id);
         for (final level in course.levels) {
-          expect(level.questions, isNotEmpty, reason: level.id);
-          expect(level.id, isNotEmpty, reason: course.id);
-          expect(level.intro, isNotEmpty, reason: level.id);
-          expect(level.introAr, isNotEmpty, reason: level.id);
-          expect(level.keyPointsFor(false), isNotEmpty, reason: level.id);
-          expect(level.keyPointsFor(true), isNotEmpty, reason: level.id);
+          _checkLevel(level);
         }
       }
     });

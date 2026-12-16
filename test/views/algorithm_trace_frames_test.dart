@@ -14,6 +14,45 @@ void _expectFrameIndexInRange(TraceFrame frame) {
   }
 }
 
+/// Checks one bubble-sort frame against its predecessor, dispatching on the
+/// source statement so the test body stays a thin loop that tallies counters.
+/// Returns the number of swap writes this frame contributes (0 or 1).
+int _expectBubbleFrame({
+  required AlgorithmTraceData data,
+  required TraceFrame frame,
+  required TraceFrame previous,
+  required bool isComparison,
+}) {
+  final statement = data.lines[frame.line! - 1].trim();
+  final j = frame.variables['j'];
+  if (isComparison) {
+    expect(frame.pointers.keys, [j, j! + 1]);
+    expect(frame.array, previous.array);
+    return 0;
+  }
+  switch (statement) {
+    case 'temp = a[j];':
+      expect(frame.variables['temp'], previous.array[j!]);
+      expect(frame.array, previous.array);
+    case 'a[j] = a[j + 1];':
+      expect(frame.array[j!], previous.array[j + 1]);
+      expect(frame.array[j], frame.array[j + 1]);
+      expect(frame.written, {j});
+      expect(frame.variables['temp'], previous.variables['temp']);
+      return 1;
+    case 'a[j + 1] = temp;':
+      expect(frame.array[j! + 1], previous.variables['temp']);
+      expect(frame.written, {j + 1});
+      return 1;
+    default:
+      if (previous.array.isNotEmpty) {
+        expect(frame.array, previous.array);
+        expect(frame.written, isEmpty);
+      }
+  }
+  return 0;
+}
+
 void main() {
   /// The frame for [line]'s statement, resolved by the source text rather than
   /// an index so the presets can be reordered without rewriting every expect.
@@ -73,30 +112,17 @@ void main() {
         var writes = 0;
         for (var index = 1; index < data.frames.length; index++) {
           final frame = data.frames[index];
-          final previous = data.frames[index - 1];
-          final statement = data.lines[frame.line! - 1].trim();
-          final j = frame.variables['j'];
-          if (statement == 'if (a[j] > a[j + 1]) {') {
+          final isComparison =
+              data.lines[frame.line! - 1].trim() == 'if (a[j] > a[j + 1]) {';
+          if (isComparison) {
             comparisons++;
-            expect(frame.pointers.keys, [j, j! + 1]);
-            expect(frame.array, previous.array);
-          } else if (statement == 'temp = a[j];') {
-            expect(frame.variables['temp'], previous.array[j!]);
-            expect(frame.array, previous.array);
-          } else if (statement == 'a[j] = a[j + 1];') {
-            writes++;
-            expect(frame.array[j!], previous.array[j + 1]);
-            expect(frame.array[j], frame.array[j + 1]);
-            expect(frame.written, {j});
-            expect(frame.variables['temp'], previous.variables['temp']);
-          } else if (statement == 'a[j + 1] = temp;') {
-            writes++;
-            expect(frame.array[j! + 1], previous.variables['temp']);
-            expect(frame.written, {j + 1});
-          } else if (previous.array.isNotEmpty) {
-            expect(frame.array, previous.array);
-            expect(frame.written, isEmpty);
           }
+          writes += _expectBubbleFrame(
+            data: data,
+            frame: frame,
+            previous: data.frames[index - 1],
+            isComparison: isComparison,
+          );
         }
         expect(comparisons, 10);
         expect(writes, 8);

@@ -38,15 +38,16 @@ AchievementContext _context({
 
 /// Builds the service bundle the `AchievementService` tests share, all wired to
 /// one in-memory store and a fixed clock so evaluation is deterministic.
-({
+typedef _Bundle = ({
   MemoryStore store,
   CourseRepository repo,
   ProgressService progress,
   StreakService streak,
   ReviewService review,
   AchievementService service,
-})
-_services() {
+});
+
+_Bundle _services() {
   final store = MemoryStore();
   final repo = buildRepository();
   return (
@@ -58,6 +59,27 @@ _services() {
     service: AchievementService(store, repo),
   );
 }
+
+/// Records a C++ level result on the bundle's progress service.
+Future<int> _recordLevel(
+  _Bundle bundle, {
+  required int stars,
+  required int rawXp,
+}) => bundle.progress.recordLevelResult(
+  courseId: 'cpp',
+  levelIndex: 0,
+  stars: stars,
+  rawXp: rawXp,
+);
+
+/// Runs one badge evaluation against the whole service bundle, collapsing the
+/// repeated four-argument call the AchievementService tests make.
+Future<List<Achievement>> _evaluate(_Bundle bundle) => bundle.service.evaluate(
+  progress: bundle.progress,
+  streak: bundle.streak,
+  review: bundle.review,
+  fixedBugs: 0,
+);
 
 void main() {
   group('achievement catalog predicates', () {
@@ -132,23 +154,12 @@ void main() {
 
   group('AchievementService', () {
     test('unlocks, persists and does not re-announce badges', () async {
-      final (:store, :repo, :progress, :streak, :review, :service) =
-          _services();
+      final b = _services();
 
-      await progress.recordLevelResult(
-        courseId: 'cpp',
-        levelIndex: 0,
-        stars: 3,
-        rawXp: 120,
-      );
-      streak.recordActivity();
+      await _recordLevel(b, stars: 3, rawXp: 120);
+      b.streak.recordActivity();
 
-      final first = await service.evaluate(
-        progress: progress,
-        streak: streak,
-        review: review,
-        fixedBugs: 0,
-      );
+      final first = await _evaluate(b);
       final ids = first.map((badge) => badge.id).toSet();
 
       expect(ids, contains('first_level'));
@@ -157,15 +168,10 @@ void main() {
       expect(ids, contains('course_complete'));
       expect(ids, isNot(contains('streak_3')));
 
-      final second = await service.evaluate(
-        progress: progress,
-        streak: streak,
-        review: review,
-        fixedBugs: 0,
-      );
+      final second = await _evaluate(b);
       expect(second, isEmpty);
 
-      final reloaded = AchievementService(store, repo);
+      final reloaded = AchievementService(b.store, b.repo);
       await reloaded.load();
       expect(reloaded.unlockedCount, ids.length);
       expect(reloaded.isUnlocked('first_level'), isTrue);
@@ -174,18 +180,8 @@ void main() {
     test('reset clears unlocked badges', () async {
       final b = _services();
 
-      await b.progress.recordLevelResult(
-        courseId: 'cpp',
-        levelIndex: 0,
-        stars: 1,
-        rawXp: 10,
-      );
-      await b.service.evaluate(
-        progress: b.progress,
-        streak: b.streak,
-        review: b.review,
-        fixedBugs: 0,
-      );
+      await _recordLevel(b, stars: 1, rawXp: 10);
+      await _evaluate(b);
       expect(b.service.unlockedCount, greaterThan(0));
 
       await b.service.reset();

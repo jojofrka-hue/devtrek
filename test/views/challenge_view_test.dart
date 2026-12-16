@@ -15,6 +15,13 @@ Level _level(List<Question> questions) =>
 
 Course _course(Level level) => shortCourse('c', 'C Foundations', [level]);
 
+/// Taps the control labelled [label] and lets the frame settle, the one
+/// interaction sequence every navigation step in these tests repeats.
+Future<void> _tap(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+}
+
 const MachineLesson _lesson = MachineLesson(
   id: 'test_lesson',
   titleEn: 'Test Lesson',
@@ -91,23 +98,18 @@ void main() {
       expect(find.byIcon(Icons.favorite), findsNothing);
       expect(find.text('Key concepts'), findsOneWidget);
       expect(find.text('Bit'), findsOneWidget);
-      await tester.tap(find.text('Continue'));
-      await tester.pumpAndSettle();
+      await _tap(tester, 'Continue');
 
       // Stage 2: application (quiz), graded.
       expect(find.text('Which one?'), findsOneWidget);
-      await tester.tap(find.text('A'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('CHECK'));
-      await tester.pumpAndSettle();
+      await _tap(tester, 'A');
+      await _tap(tester, 'CHECK');
       expect(find.text('Correct!'), findsOneWidget);
-      await tester.tap(find.text('NEXT'));
-      await tester.pumpAndSettle();
+      await _tap(tester, 'NEXT');
 
       // Stage 3: creation (synthesis), non-graded, last step.
       expect(find.text('Synthesize what you learned'), findsOneWidget);
-      await tester.tap(find.text('Continue'));
-      await tester.pumpAndSettle();
+      await _tap(tester, 'Continue');
 
       // Result: perfect score awards three stars for the machine track.
       expect(find.text('Level complete!'), findsOneWidget);
@@ -129,13 +131,10 @@ void main() {
     for (var attempt = 0; attempt < 5; attempt++) {
       expect(find.byType(QuestionView), findsOneWidget);
       expect(find.byIcon(Icons.favorite), findsNothing);
-      await tester.tap(find.text('B'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('CHECK'));
-      await tester.pumpAndSettle();
+      await _tap(tester, 'B');
+      await _tap(tester, 'CHECK');
       expect(find.byIcon(Icons.favorite), findsNothing);
-      await tester.tap(find.text('NEXT'));
-      await tester.pumpAndSettle();
+      await _tap(tester, 'NEXT');
     }
 
     expect(find.text('Out of hearts!'), findsOneWidget);

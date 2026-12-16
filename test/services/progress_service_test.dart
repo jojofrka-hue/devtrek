@@ -1,7 +1,22 @@
+import '../helpers/memory_store.dart' show MemoryStore;
+
 import 'package:coding_quest/services/progress_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../helpers/memory_store.dart';
+/// Records a C++ level result, collapsing the repeated named-argument block the
+/// XP tests share so each case body stays focused on its assertions.
+Future<int> recordLevel(
+  ProgressService progress, {
+  int level = 0,
+  int stars = 2,
+  int rawXp = 70,
+  String course = 'cpp',
+}) => progress.recordLevelResult(
+  courseId: course,
+  levelIndex: level,
+  stars: stars,
+  rawXp: rawXp,
+);
 
 void main() {
   group('ProgressService XP rules', () {
@@ -14,39 +29,19 @@ void main() {
     });
 
     test('pays full XP on the first attempt only', () async {
-      final first = await progress.recordLevelResult(
-        courseId: 'cpp',
-        levelIndex: 0,
-        stars: 2,
-        rawXp: 70,
-      );
+      final first = await recordLevel(progress, stars: 2, rawXp: 70);
       expect(first, 70);
       expect(progress.totalXp, 70);
       expect(progress.isFirstAttempt('cpp', 0), isFalse);
 
-      final replay = await progress.recordLevelResult(
-        courseId: 'cpp',
-        levelIndex: 0,
-        stars: 2,
-        rawXp: 70,
-      );
+      final replay = await recordLevel(progress, stars: 2, rawXp: 70);
       expect(replay, 0, reason: 'practice must not farm XP');
       expect(progress.totalXp, 70);
     });
 
     test('replays can still improve stars and count perfect levels', () async {
-      await progress.recordLevelResult(
-        courseId: 'cpp',
-        levelIndex: 0,
-        stars: 1,
-        rawXp: 40,
-      );
-      await progress.recordLevelResult(
-        courseId: 'cpp',
-        levelIndex: 0,
-        stars: 3,
-        rawXp: 90,
-      );
+      await recordLevel(progress, stars: 1, rawXp: 40);
+      await recordLevel(progress, stars: 3, rawXp: 90);
 
       expect(progress.starsFor('cpp', 0), 3);
       expect(progress.completedLevels, 1);
@@ -56,15 +51,10 @@ void main() {
     });
 
     test('each level is tracked independently', () async {
-      await progress.recordLevelResult(
-        courseId: 'cpp',
-        levelIndex: 0,
-        stars: 2,
-        rawXp: 50,
-      );
-      final secondLevel = await progress.recordLevelResult(
-        courseId: 'cpp',
-        levelIndex: 1,
+      await recordLevel(progress, stars: 2, rawXp: 50);
+      final secondLevel = await recordLevel(
+        progress,
+        level: 1,
         stars: 1,
         rawXp: 30,
       );
@@ -87,12 +77,7 @@ void main() {
     });
 
     test('persists XP, stars and attempts across service instances', () async {
-      await progress.recordLevelResult(
-        courseId: 'cpp',
-        levelIndex: 0,
-        stars: 3,
-        rawXp: 90,
-      );
+      await recordLevel(progress, stars: 3, rawXp: 90);
       progress.recordAnswer('loops', true);
       progress.recordAnswer('loops', false);
       await progress.save();

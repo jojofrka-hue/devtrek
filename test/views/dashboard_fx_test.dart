@@ -17,6 +17,13 @@ Course _course(String id, String name) => shortCourse(id, name, [
   _level('$id-2', '$name Level 2'),
 ]);
 
+/// Taps the control labelled [label] and lets the frame settle, collapsing the
+/// repeated tap-then-settle sequence the shell-navigation tests run per click.
+Future<void> _tap(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   late AppServices services;
 
@@ -64,15 +71,14 @@ void main() {
   ) async {
     await pumpShell(tester);
 
-    await tester.tap(find.text('Settings'));
-    await tester.pumpAndSettle();
+    await _tap(tester, 'Settings');
     await tester.tap(find.byKey(const ValueKey('settings-track')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Python').last);
     await tester.pumpAndSettle();
 
     expect(services.profile.favoriteCourse, 'python');
-    await tester.tap(find.text('Learning'));
+    await _tap(tester, 'Learning');
     await tester.pumpAndSettle();
     expect(find.text('Python Foundations Level 1'), findsOneWidget);
     expect(find.text('C Foundations Level 1'), findsNothing);
@@ -81,8 +87,7 @@ void main() {
   testWidgets('XP or star gains fire a confetti celebration', (tester) async {
     await pumpShell(tester);
 
-    await tester.tap(find.text('Learning'));
-    await tester.pumpAndSettle();
+    await _tap(tester, 'Learning');
     expect(find.byType(CustomPaint), findsWidgets);
 
     services.progress.grantStars('c', 0, 3);

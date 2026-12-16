@@ -204,6 +204,42 @@ AlgorithmTraceData _bubbleSort() {
 }''',
     ['n', 'i', 'j', 'temp'],
   );
+  _initBubble(r);
+  while (true) {
+    final i = r.variables['i']!;
+    final inside = i < r.array.length - 1;
+    r.record(
+      'while (i < n - 1) {',
+      'Check $i < 4: ${inside ? 'true; start pass ${i + 1}' : 'false; sorting is complete'}.',
+      'فحص $i < 4: ${inside ? 'صحيح؛ بدء المرور ${i + 1}' : 'خطأ؛ اكتمل الترتيب'}.',
+    );
+    if (!inside) break;
+    r.variables['j'] = 0;
+    r.record(
+      'j = 0;',
+      'Reset j = 0 for this pass.',
+      'إعادة j إلى 0 لهذا المرور.',
+    );
+    _bubblePass(r, i);
+    r.variables['i'] = i + 1;
+    r.record(
+      'i++;',
+      'Pass ${i + 1} ends. The last ${i + 1} element(s) are in their final positions.',
+      'انتهى المرور ${i + 1}. آخر ${i + 1} من العناصر في مواقعها النهائية.',
+    );
+  }
+  r.record(
+    'return 0;',
+    'Finished. a = [${r.array.join(', ')}]; main returns 0.',
+    'اكتمل التنفيذ. a = [${r.array.join(', ')}]؛ تعيد main القيمة 0.',
+    complete: true,
+  );
+  return r.finish();
+}
+
+/// Records the array and four scalar declarations that seed the bubble-sort
+/// trace, so `_bubbleSort` reads as just the pass loop.
+void _initBubble(_TraceRecorder r) {
   r.array.addAll([5, 1, 4, 2, 8]);
   r.record(
     'int a[] = {5, 1, 4, 2, 8};',
@@ -238,36 +274,6 @@ AlgorithmTraceData _bubbleSort() {
     'Initialize temporary storage: temp = 0.',
     'تهيئة التخزين المؤقت: temp = 0.',
   );
-  while (true) {
-    final i = r.variables['i']!;
-    final inside = i < r.array.length - 1;
-    r.record(
-      'while (i < n - 1) {',
-      'Check $i < 4: ${inside ? 'true; start pass ${i + 1}' : 'false; sorting is complete'}.',
-      'فحص $i < 4: ${inside ? 'صحيح؛ بدء المرور ${i + 1}' : 'خطأ؛ اكتمل الترتيب'}.',
-    );
-    if (!inside) break;
-    r.variables['j'] = 0;
-    r.record(
-      'j = 0;',
-      'Reset j = 0 for this pass.',
-      'إعادة j إلى 0 لهذا المرور.',
-    );
-    _bubblePass(r, i);
-    r.variables['i'] = i + 1;
-    r.record(
-      'i++;',
-      'Pass ${i + 1} ends. The last ${i + 1} element(s) are in their final positions.',
-      'انتهى المرور ${i + 1}. آخر ${i + 1} من العناصر في مواقعها النهائية.',
-    );
-  }
-  r.record(
-    'return 0;',
-    'Finished. a = [${r.array.join(', ')}]; main returns 0.',
-    'اكتمل التنفيذ. a = [${r.array.join(', ')}]؛ تعيد main القيمة 0.',
-    complete: true,
-  );
-  return r.finish();
 }
 
 /// Runs one bubble-sort pass: every `j < n - i - 1` comparison and, when a pair
@@ -348,6 +354,46 @@ AlgorithmTraceData _linearSearch() {
 }''',
     ['n', 'i', 'target', 'result'],
   );
+  _initLinear(r);
+  while (true) {
+    final i = r.variables['i']!;
+    final inside = i < r.array.length;
+    r.record(
+      'while (i < n) {',
+      'Check $i < 5: ${inside ? 'true; examine this element' : 'false; no match exists'}.',
+      'فحص $i < 5: ${inside ? 'صحيح؛ فحص هذا العنصر' : 'خطأ؛ لا يوجد تطابق'}.',
+    );
+    if (!inside) break;
+    final found = r.array[i] == r.variables['target'];
+    r.record(
+      'if (a[i] == target) {',
+      'Compare a[$i] = ${r.array[i]} with target = 19: ${found ? 'a match' : 'not equal'}.',
+      'مقارنة a[$i] = ${r.array[i]} مع target = 19: ${found ? 'تطابق' : 'غير متساويين'}.',
+      pointers: {i: 'i'},
+    );
+    if (found) {
+      _linearMatch(r, i);
+      break;
+    }
+    r.variables['i'] = i + 1;
+    r.record(
+      'i++;',
+      'No match. Move to index i = ${i + 1}.',
+      'لا تطابق. الانتقال إلى الفهرس i = ${i + 1}.',
+    );
+  }
+  r.record(
+    'return 0;',
+    'Finished. target = 19 was found at index ${r.variables['result']}; main returns 0.',
+    'اكتمل التنفيذ. وُجد target = 19 عند الفهرس ${r.variables['result']}؛ تعيد main القيمة 0.',
+    complete: true,
+  );
+  return r.finish();
+}
+
+/// Records the array and three scalar declarations that seed the linear-search
+/// trace, so `_linearSearch` reads as just the probe loop.
+void _initLinear(_TraceRecorder r) {
   r.array.addAll([12, 7, 19, 4, 11]);
   r.record(
     'int a[] = {12, 7, 19, 4, 11};',
@@ -382,50 +428,22 @@ AlgorithmTraceData _linearSearch() {
     'Begin searching at index i = 0.',
     'بدء البحث من الفهرس i = 0.',
   );
-  while (true) {
-    final i = r.variables['i']!;
-    final inside = i < r.array.length;
-    r.record(
-      'while (i < n) {',
-      'Check $i < 5: ${inside ? 'true; examine this element' : 'false; no match exists'}.',
-      'فحص $i < 5: ${inside ? 'صحيح؛ فحص هذا العنصر' : 'خطأ؛ لا يوجد تطابق'}.',
-    );
-    if (!inside) break;
-    final found = r.array[i] == r.variables['target'];
-    r.record(
-      'if (a[i] == target) {',
-      'Compare a[$i] = ${r.array[i]} with target = 19: ${found ? 'a match' : 'not equal'}.',
-      'مقارنة a[$i] = ${r.array[i]} مع target = 19: ${found ? 'تطابق' : 'غير متساويين'}.',
-      pointers: {i: 'i'},
-    );
-    if (found) {
-      r.variables['result'] = i;
-      r.record(
-        'result = i;',
-        'Store the matching index: result = $i (element ${i + 1}).',
-        'حفظ فهرس التطابق: result = $i (العنصر رقم ${i + 1}).',
-        pointers: {i: 'i'},
-      );
-      r.record(
-        'break;',
-        'Leave the loop immediately; later elements are not checked.',
-        'الخروج من الحلقة فوراً؛ لا تُفحص العناصر التالية.',
-        pointers: {i: 'i'},
-      );
-      break;
-    }
-    r.variables['i'] = i + 1;
-    r.record(
-      'i++;',
-      'No match. Move to index i = ${i + 1}.',
-      'لا تطابق. الانتقال إلى الفهرس i = ${i + 1}.',
-    );
-  }
+}
+
+/// Records the two statements taken on a match: storing the index then leaving
+/// the loop, in the same order the C `if` body runs.
+void _linearMatch(_TraceRecorder r, int i) {
+  r.variables['result'] = i;
   r.record(
-    'return 0;',
-    'Finished. target = 19 was found at index ${r.variables['result']}; main returns 0.',
-    'اكتمل التنفيذ. وُجد target = 19 عند الفهرس ${r.variables['result']}؛ تعيد main القيمة 0.',
-    complete: true,
+    'result = i;',
+    'Store the matching index: result = $i (element ${i + 1}).',
+    'حفظ فهرس التطابق: result = $i (العنصر رقم ${i + 1}).',
+    pointers: {i: 'i'},
   );
-  return r.finish();
+  r.record(
+    'break;',
+    'Leave the loop immediately; later elements are not checked.',
+    'الخروج من الحلقة فوراً؛ لا تُفحص العناصر التالية.',
+    pointers: {i: 'i'},
+  );
 }

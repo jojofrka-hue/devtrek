@@ -4,6 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import '../helpers/fixtures.dart';
 import '../helpers/memory_store.dart';
 
+/// Runs one Leitner review of the seeded `q1` card, collapsing the repeated
+/// named-argument call the box tests make on every turn.
+Future<void> reviewQ1(ReviewService review, {required bool correct}) =>
+    review.scheduleReview(questionId: 'q1', correct: correct);
+
 void main() {
   group('ReviewService (Leitner)', () {
     late MemoryStore store;
@@ -30,7 +35,7 @@ void main() {
       'a correct review promotes the card and schedules it in the future',
       () async {
         await review.enqueueWrongAnswer('q1');
-        await review.scheduleReview(questionId: 'q1', correct: true);
+        await reviewQ1(review, correct: true);
 
         final card = review.cards['q1']!;
         expect(card.box, 2);
@@ -46,32 +51,32 @@ void main() {
     test('box intervals follow 1, 3, 7 and 16 days', () async {
       await review.enqueueWrongAnswer('q1');
 
-      await review.scheduleReview(questionId: 'q1', correct: true);
+      await reviewQ1(review, correct: true);
       expect(review.cards['q1']!.due, DateTime(2026, 1, 11));
 
-      await review.scheduleReview(questionId: 'q1', correct: true);
+      await reviewQ1(review, correct: true);
       expect(review.cards['q1']!.box, 3);
       expect(review.cards['q1']!.due, DateTime(2026, 1, 13));
 
-      await review.scheduleReview(questionId: 'q1', correct: true);
+      await reviewQ1(review, correct: true);
       expect(review.cards['q1']!.box, 4);
       expect(review.cards['q1']!.due, DateTime(2026, 1, 17));
 
-      await review.scheduleReview(questionId: 'q1', correct: true);
+      await reviewQ1(review, correct: true);
       expect(review.cards['q1']!.box, 5);
 
-      await review.scheduleReview(questionId: 'q1', correct: true);
+      await reviewQ1(review, correct: true);
       expect(review.cards['q1']!.box, 5, reason: 'box 5 is the cap');
       expect(review.cards['q1']!.due, DateTime(2026, 1, 26));
     });
 
     test('a wrong review sends the card back to box 1 due today', () async {
       await review.enqueueWrongAnswer('q1');
-      await review.scheduleReview(questionId: 'q1', correct: true);
-      await review.scheduleReview(questionId: 'q1', correct: true);
+      await reviewQ1(review, correct: true);
+      await reviewQ1(review, correct: true);
       expect(review.cards['q1']!.box, 3);
 
-      await review.scheduleReview(questionId: 'q1', correct: false);
+      await reviewQ1(review, correct: false);
 
       final card = review.cards['q1']!;
       expect(card.box, 1);
@@ -82,7 +87,7 @@ void main() {
 
     test('review cards persist across service instances', () async {
       await review.enqueueWrongAnswer('q1');
-      await review.scheduleReview(questionId: 'q1', correct: true);
+      await reviewQ1(review, correct: true);
 
       final reloaded = ReviewService(
         store,
@@ -105,8 +110,8 @@ void main() {
 
     test('totalReviews counts every review answer', () async {
       await review.enqueueWrongAnswer('q1');
-      await review.scheduleReview(questionId: 'q1', correct: true);
-      await review.scheduleReview(questionId: 'q1', correct: false);
+      await reviewQ1(review, correct: true);
+      await reviewQ1(review, correct: false);
 
       expect(review.totalReviews, 2);
     });

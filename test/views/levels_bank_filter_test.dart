@@ -29,6 +29,17 @@ CourseRepository _repository() => shortRepository([
   ]),
 ]);
 
+/// Taps the first (or only) widget labelled [label] and lets the frame settle,
+/// the shared step for driving the Levels Bank filter chips.
+Future<void> _tapLabel(
+  WidgetTester tester,
+  String label, {
+  bool first = false,
+}) async {
+  await tester.tap(first ? find.text(label).first : find.text(label));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   late AppServices services;
 
@@ -73,8 +84,7 @@ void main() {
   ) async {
     await pumpShell(tester);
 
-    await tester.tap(find.text('Fix the Code').first);
-    await tester.pumpAndSettle();
+    await _tapLabel(tester, 'Fix the Code', first: true);
 
     expect(find.text('1 exercise'), findsOneWidget);
     expect(find.text(_bugPrompt), findsOneWidget);
@@ -88,8 +98,7 @@ void main() {
   ) async {
     await pumpShell(tester);
 
-    await tester.tap(find.text('Memory Trace').first);
-    await tester.pumpAndSettle();
+    await _tapLabel(tester, 'Memory Trace', first: true);
 
     expect(find.text(_memoryPrompt), findsOneWidget);
     expect(find.text(_conceptPrompt), findsNothing);
@@ -101,8 +110,7 @@ void main() {
   ) async {
     await pumpShell(tester);
 
-    await tester.tap(find.text('Creation').first);
-    await tester.pumpAndSettle();
+    await _tapLabel(tester, 'Creation', first: true);
 
     expect(find.text(_creationPrompt), findsOneWidget);
     expect(find.text(_conceptPrompt), findsNothing);
@@ -115,17 +123,14 @@ void main() {
     await pumpShell(tester);
 
     // Only the creation exercise is Advanced, so this pair matches nothing.
-    await tester.tap(find.text('Advanced').first);
-    await tester.pumpAndSettle();
+    await _tapLabel(tester, 'Advanced', first: true);
     expect(find.text(_creationPrompt), findsOneWidget);
     expect(find.text(_conceptPrompt), findsNothing);
 
-    await tester.tap(find.text('Understanding').first);
-    await tester.pumpAndSettle();
+    await _tapLabel(tester, 'Understanding', first: true);
     expect(find.text('No challenges match these filters.'), findsOneWidget);
 
-    await tester.tap(find.text('Reset filters'));
-    await tester.pumpAndSettle();
+    await _tapLabel(tester, 'Reset filters');
     expect(find.text('5 exercises'), findsOneWidget);
   });
 
@@ -134,15 +139,12 @@ void main() {
   ) async {
     await pumpShell(tester);
 
-    await tester.tap(find.text(_conceptPrompt));
-    await tester.pumpAndSettle();
+    await _tapLabel(tester, _conceptPrompt);
     expect(find.byType(ExerciseView), findsOneWidget);
     expect(find.text('Concepts Level'), findsOneWidget);
 
-    await tester.tap(find.text('B'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('CHECK'));
-    await tester.pumpAndSettle();
+    await _tapLabel(tester, 'B');
+    await _tapLabel(tester, 'CHECK');
 
     expect(find.text('Correct answer:'), findsOneWidget);
     expect(services.review.dueCount, 1);
