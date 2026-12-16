@@ -6,6 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 /// These lock the exact sequences the visualiser shows, so they are the guard
 /// that keeps a refactor of [AlgorithmTrace] from silently changing what a
 /// student sees step by step.
+
+/// Asserts every pointer and written index on [frame] is a valid array offset.
+void _expectFrameIndexInRange(TraceFrame frame) {
+  for (final index in {...frame.pointers.keys, ...frame.written}) {
+    expect(index, inInclusiveRange(0, frame.array.length - 1));
+  }
+}
+
 void main() {
   /// The frame for [line]'s statement, resolved by the source text rather than
   /// an index so the presets can be reordered without rewriting every expect.
@@ -33,9 +41,7 @@ void main() {
           expect(data.lines[frame.line! - 1].trim(), isNot('}'));
           expect(frame.explanation, isNotEmpty);
           expect(frame.explanationAr, isNotEmpty);
-          for (final index in {...frame.pointers.keys, ...frame.written}) {
-            expect(index, inInclusiveRange(0, frame.array.length - 1));
-          }
+          _expectFrameIndexInRange(frame);
         }
         final last = data.frames.last;
         expect(data.lines[last.line! - 1].trim(), 'return 0;');

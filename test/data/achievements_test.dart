@@ -36,6 +36,29 @@ AchievementContext _context({
   repository: repository ?? buildRepository(),
 );
 
+/// Builds the service bundle the `AchievementService` tests share, all wired to
+/// one in-memory store and a fixed clock so evaluation is deterministic.
+({
+  MemoryStore store,
+  CourseRepository repo,
+  ProgressService progress,
+  StreakService streak,
+  ReviewService review,
+  AchievementService service,
+})
+_services() {
+  final store = MemoryStore();
+  final repo = buildRepository();
+  return (
+    store: store,
+    repo: repo,
+    progress: ProgressService(store),
+    streak: StreakService(store, clock: () => DateTime(2026, 1, 1)),
+    review: ReviewService(store, repo, clock: () => DateTime(2026, 1, 1)),
+    service: AchievementService(store, repo),
+  );
+}
+
 void main() {
   group('achievement catalog predicates', () {
     test('unlocks the early progression badges at their thresholds', () {
@@ -109,16 +132,8 @@ void main() {
 
   group('AchievementService', () {
     test('unlocks, persists and does not re-announce badges', () async {
-      final store = MemoryStore();
-      final repo = buildRepository();
-      final progress = ProgressService(store);
-      final streak = StreakService(store, clock: () => DateTime(2026, 1, 1));
-      final review = ReviewService(
-        store,
-        repo,
-        clock: () => DateTime(2026, 1, 1),
-      );
-      final service = AchievementService(store, repo);
+      final (:store, :repo, :progress, :streak, :review, :service) =
+          _services();
 
       await progress.recordLevelResult(
         courseId: 'cpp',
@@ -157,34 +172,25 @@ void main() {
     });
 
     test('reset clears unlocked badges', () async {
-      final store = MemoryStore();
-      final repo = buildRepository();
-      final progress = ProgressService(store);
-      final streak = StreakService(store, clock: () => DateTime(2026, 1, 1));
-      final review = ReviewService(
-        store,
-        repo,
-        clock: () => DateTime(2026, 1, 1),
-      );
-      final service = AchievementService(store, repo);
+      final b = _services();
 
-      await progress.recordLevelResult(
+      await b.progress.recordLevelResult(
         courseId: 'cpp',
         levelIndex: 0,
         stars: 1,
         rawXp: 10,
       );
-      await service.evaluate(
-        progress: progress,
-        streak: streak,
-        review: review,
+      await b.service.evaluate(
+        progress: b.progress,
+        streak: b.streak,
+        review: b.review,
         fixedBugs: 0,
       );
-      expect(service.unlockedCount, greaterThan(0));
+      expect(b.service.unlockedCount, greaterThan(0));
 
-      await service.reset();
-      expect(service.unlockedCount, 0);
-      expect(store.data.containsKey('achievements.unlocked'), isFalse);
+      await b.service.reset();
+      expect(b.service.unlockedCount, 0);
+      expect(b.store.data.containsKey('achievements.unlocked'), isFalse);
     });
   });
 }

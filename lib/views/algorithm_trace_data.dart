@@ -95,6 +95,14 @@ class _TraceRecorder {
   }
 
   AlgorithmTraceData finish() => AlgorithmTraceData._(lines, frames);
+
+  /// Sets a scalar to its initial value and records the matching declaration.
+  /// The three generators repeat this two-step for every local, so folding it
+  /// here removes the boilerplate without changing the frames produced.
+  void initVar(String name, int value, String statement, String en, String ar) {
+    variables[name] = value;
+    record(statement, en, ar);
+  }
 }
 
 AlgorithmTraceData _arraySum() {
@@ -118,20 +126,23 @@ AlgorithmTraceData _arraySum() {
     'Initialize a with five integers. Array indices start at 0.',
     'تهيئة a بخمسة أعداد صحيحة. تبدأ فهارس المصفوفة من 0.',
   );
-  r.variables['n'] = 5;
-  r.record(
+  r.initVar(
+    'n',
+    5,
     'int n = 5;',
     'Set n = 5, the number of array elements.',
     'تعيين n = 5، وهو عدد عناصر المصفوفة.',
   );
-  r.variables['sum'] = 0;
-  r.record(
+  r.initVar(
+    'sum',
+    0,
     'int sum = 0;',
     'Initialize the accumulator: sum = 0.',
     'تهيئة متغير المجموع: sum = 0.',
   );
-  r.variables['i'] = 0;
-  r.record(
+  r.initVar(
+    'i',
+    0,
     'int i = 0;',
     'Start at the first element: i = 0.',
     'البدء بالعنصر الأول: i = 0.',
@@ -199,26 +210,30 @@ AlgorithmTraceData _bubbleSort() {
     'Initialize the unsorted array a.',
     'تهيئة المصفوفة a غير المرتبة.',
   );
-  r.variables['n'] = 5;
-  r.record(
+  r.initVar(
+    'n',
+    5,
     'int n = 5;',
     'Set n = 5, the array length.',
     'تعيين n = 5، طول المصفوفة.',
   );
-  r.variables['i'] = 0;
-  r.record(
+  r.initVar(
+    'i',
+    0,
     'int i = 0;',
     'Initialize the pass counter: i = 0.',
     'تهيئة عداد المرور: i = 0.',
   );
-  r.variables['j'] = 0;
-  r.record(
+  r.initVar(
+    'j',
+    0,
     'int j = 0;',
     'Initialize the comparison index: j = 0.',
     'تهيئة فهرس المقارنة: j = 0.',
   );
-  r.variables['temp'] = 0;
-  r.record(
+  r.initVar(
+    'temp',
+    0,
     'int temp = 0;',
     'Initialize temporary storage: temp = 0.',
     'تهيئة التخزين المؤقت: temp = 0.',
@@ -238,56 +253,7 @@ AlgorithmTraceData _bubbleSort() {
       'Reset j = 0 for this pass.',
       'إعادة j إلى 0 لهذا المرور.',
     );
-    while (true) {
-      final j = r.variables['j']!;
-      final limit = r.array.length - i - 1;
-      final inside = j < limit;
-      r.record(
-        'while (j < n - i - 1) {',
-        'Check $j < $limit: ${inside ? 'true; compare the next pair' : 'false; this pass ends'}.',
-        'فحص $j < $limit: ${inside ? 'صحيح؛ مقارنة الزوج التالي' : 'خطأ؛ انتهى هذا المرور'}.',
-      );
-      if (!inside) break;
-      final swap = r.array[j] > r.array[j + 1];
-      final pair = {j: 'j', j + 1: 'j + 1'};
-      r.record(
-        'if (a[j] > a[j + 1]) {',
-        'Compare a[$j] = ${r.array[j]} with a[${j + 1}] = ${r.array[j + 1]}: ${swap ? 'out of order; swap' : 'already ordered; skip the swap'}.',
-        'مقارنة a[$j] = ${r.array[j]} مع a[${j + 1}] = ${r.array[j + 1]}: ${swap ? 'ترتيب خاطئ؛ تبديل' : 'مرتبتان؛ لا تبديل'}.',
-        pointers: pair,
-      );
-      if (swap) {
-        r.variables['temp'] = r.array[j];
-        r.record(
-          'temp = a[j];',
-          'Save a[$j] = ${r.array[j]} in temp before overwriting it.',
-          'حفظ a[$j] = ${r.array[j]} في temp قبل استبدالها.',
-          pointers: {j: 'j'},
-        );
-        r.array[j] = r.array[j + 1];
-        r.record(
-          'a[j] = a[j + 1];',
-          'Copy a[${j + 1}] into a[$j]. temp still holds ${r.variables['temp']}.',
-          'نسخ a[${j + 1}] إلى a[$j]. تحتفظ temp بالقيمة ${r.variables['temp']}.',
-          pointers: pair,
-          written: {j},
-        );
-        r.array[j + 1] = r.variables['temp']!;
-        r.record(
-          'a[j + 1] = temp;',
-          'Write temp = ${r.variables['temp']} into a[${j + 1}]. The swap is complete.',
-          'كتابة temp = ${r.variables['temp']} في a[${j + 1}]. اكتمل التبديل.',
-          pointers: pair,
-          written: {j + 1},
-        );
-      }
-      r.variables['j'] = j + 1;
-      r.record(
-        'j++;',
-        'Advance the comparison index: j = ${j + 1}.',
-        'تقديم فهرس المقارنة: j = ${j + 1}.',
-      );
-    }
+    _bubblePass(r, i);
     r.variables['i'] = i + 1;
     r.record(
       'i++;',
@@ -302,6 +268,65 @@ AlgorithmTraceData _bubbleSort() {
     complete: true,
   );
   return r.finish();
+}
+
+/// Runs one bubble-sort pass: every `j < n - i - 1` comparison and, when a pair
+/// is out of order, the swap, until the pass bound fails.
+void _bubblePass(_TraceRecorder r, int i) {
+  while (true) {
+    final j = r.variables['j']!;
+    final limit = r.array.length - i - 1;
+    final inside = j < limit;
+    r.record(
+      'while (j < n - i - 1) {',
+      'Check $j < $limit: ${inside ? 'true; compare the next pair' : 'false; this pass ends'}.',
+      'فحص $j < $limit: ${inside ? 'صحيح؛ مقارنة الزوج التالي' : 'خطأ؛ انتهى هذا المرور'}.',
+    );
+    if (!inside) break;
+    final swap = r.array[j] > r.array[j + 1];
+    final pair = {j: 'j', j + 1: 'j + 1'};
+    r.record(
+      'if (a[j] > a[j + 1]) {',
+      'Compare a[$j] = ${r.array[j]} with a[${j + 1}] = ${r.array[j + 1]}: ${swap ? 'out of order; swap' : 'already ordered; skip the swap'}.',
+      'مقارنة a[$j] = ${r.array[j]} مع a[${j + 1}] = ${r.array[j + 1]}: ${swap ? 'ترتيب خاطئ؛ تبديل' : 'مرتبتان؛ لا تبديل'}.',
+      pointers: pair,
+    );
+    if (swap) _bubbleSwap(r, j, pair);
+    r.variables['j'] = j + 1;
+    r.record(
+      'j++;',
+      'Advance the comparison index: j = ${j + 1}.',
+      'تقديم فهرس المقارنة: j = ${j + 1}.',
+    );
+  }
+}
+
+/// Records the three statements that swap the pair at [j], mutating the array in
+/// the same order the C code does so each frame reflects the intermediate state.
+void _bubbleSwap(_TraceRecorder r, int j, Map<int, String> pair) {
+  r.variables['temp'] = r.array[j];
+  r.record(
+    'temp = a[j];',
+    'Save a[$j] = ${r.array[j]} in temp before overwriting it.',
+    'حفظ a[$j] = ${r.array[j]} في temp قبل استبدالها.',
+    pointers: {j: 'j'},
+  );
+  r.array[j] = r.array[j + 1];
+  r.record(
+    'a[j] = a[j + 1];',
+    'Copy a[${j + 1}] into a[$j]. temp still holds ${r.variables['temp']}.',
+    'نسخ a[${j + 1}] إلى a[$j]. تحتفظ temp بالقيمة ${r.variables['temp']}.',
+    pointers: pair,
+    written: {j},
+  );
+  r.array[j + 1] = r.variables['temp']!;
+  r.record(
+    'a[j + 1] = temp;',
+    'Write temp = ${r.variables['temp']} into a[${j + 1}]. The swap is complete.',
+    'كتابة temp = ${r.variables['temp']} في a[${j + 1}]. اكتمل التبديل.',
+    pointers: pair,
+    written: {j + 1},
+  );
 }
 
 AlgorithmTraceData _linearSearch() {
@@ -329,26 +354,30 @@ AlgorithmTraceData _linearSearch() {
     'Initialize the array to search.',
     'تهيئة المصفوفة المراد البحث فيها.',
   );
-  r.variables['n'] = 5;
-  r.record(
+  r.initVar(
+    'n',
+    5,
     'int n = 5;',
     'Set n = 5, the array length.',
     'تعيين n = 5، طول المصفوفة.',
   );
-  r.variables['target'] = 19;
-  r.record(
+  r.initVar(
+    'target',
+    19,
     'int target = 19;',
     'Search for the value target = 19.',
     'البحث عن القيمة target = 19.',
   );
-  r.variables['result'] = -1;
-  r.record(
+  r.initVar(
+    'result',
+    -1,
     'int result = -1;',
     'Set result = -1: no match has been found yet.',
     'تعيين result = -1: لم يُعثر على تطابق بعد.',
   );
-  r.variables['i'] = 0;
-  r.record(
+  r.initVar(
+    'i',
+    0,
     'int i = 0;',
     'Begin searching at index i = 0.',
     'بدء البحث من الفهرس i = 0.',

@@ -26,23 +26,30 @@ class CourseRepository {
   static const indexAsset = 'assets/data/index.json';
 
   /// One pass over the nested content turns every later id lookup into a map
-  /// read. The nesting mirrors the data shape (course > level > question) and
-  /// runs once at startup, so it is not the hot path — the getters are.
+  /// read. It runs once at startup, so it is not the hot path -- the getters
+  /// are. [Level] questions are indexed through [_indexLevel] so this body stays
+  /// two levels deep even though the data is course > level > question.
   void _buildIndexes() {
     for (final course in courses) {
       _coursesById[course.id] = course;
       for (final level in course.levels) {
-        _levelsById[level.id] = level;
-        for (final question in level.questions) {
-          _questionsById[question.id] = question;
-          _courseIdByQuestion[question.id] = course.id;
-        }
+        _indexLevel(course, level);
       }
     }
     // Placement questions sit outside any course, so only the question index
     // sees them; `courseIdOfQuestion` correctly returns null for them.
     for (final question in placementQuestions) {
       _questionsById[question.id] = question;
+    }
+  }
+
+  /// Records one level and all of its questions, tagging each question with its
+  /// owning [course] so `courseIdOfQuestion` can resolve it later.
+  void _indexLevel(Course course, Level level) {
+    _levelsById[level.id] = level;
+    for (final question in level.questions) {
+      _questionsById[question.id] = question;
+      _courseIdByQuestion[question.id] = course.id;
     }
   }
 
@@ -63,36 +70,36 @@ class CourseRepository {
       courses.add(Course.fromJson(await _readJson(assets, path)));
     }
 
-    final bugTasks = await _loadBugTasks(assets, index['bugHunts'] as String?);
-    final placementQuestions = await _loadPlacementQuestions(
+    final bugTasks = await _loadList(
+      assets,
+      index['bugHunts'] as String?,
+      'tasks',
+      BugTask.fromJson,
+    );
+    final placementQuestions = await _loadList(
       assets,
       index['placement'] as String?,
+      'questions',
+      Question.fromJson,
     );
 
     return CourseRepository._(courses, bugTasks, placementQuestions);
   }
 
-  static Future<List<BugTask>> _loadBugTasks(
+  /// Reads a JSON list under [key] from [path] and parses every entry. The bug
+  /// tasks and placement questions load the same way, so only the key and the
+  /// per-entry parser differ.
+  static Future<List<T>> _loadList<T>(
     AssetBundle assets,
     String? path,
+    String key,
+    T Function(Map<String, dynamic>) parse,
   ) async {
     if (path == null) return const [];
     final raw = await _readJson(assets, path);
     return [
-      for (final entry in (raw['tasks'] as List?) ?? const [])
-        BugTask.fromJson(entry as Map<String, dynamic>),
-    ];
-  }
-
-  static Future<List<Question>> _loadPlacementQuestions(
-    AssetBundle assets,
-    String? path,
-  ) async {
-    if (path == null) return const [];
-    final raw = await _readJson(assets, path);
-    return [
-      for (final entry in (raw['questions'] as List?) ?? const [])
-        Question.fromJson(entry as Map<String, dynamic>),
+      for (final entry in (raw[key] as List?) ?? const [])
+        parse(entry as Map<String, dynamic>),
     ];
   }
 
