@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../views/desktop_theme.dart';
 import '../views/devtrek_track.dart';
+import 'settings_widgets.dart';
 
 /// Preferences: track, sound, the local AI proxy URL, the stored profile and a
 /// full reset. Everything here reads live from the services, so the screen
@@ -102,7 +103,7 @@ class _SettingsPageState extends State<SettingsPage> {
               const Divider(height: 28),
               ..._profileSection(s, services),
               const Divider(height: 28),
-              _aboutCard(),
+              SettingsAboutCard(),
               const Divider(height: 28),
               ..._dangerSection(s),
             ],
@@ -149,7 +150,7 @@ class _SettingsPageState extends State<SettingsPage> {
   List<Widget> _trackSection(AppStrings s, AppServices services) {
     final track = currentTrack(services);
     return [
-      _sectionTitle(s.t('activeTrackSettings')),
+      SettingsSectionTitle(s.t('activeTrackSettings')),
       DropdownButtonFormField<DevTrekTrack>(
         key: const ValueKey('settings-track'),
         initialValue: track,
@@ -196,7 +197,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   List<Widget> _aiSection(AppStrings s) => [
-    _sectionTitle(s.t('aiServerLabel')),
+    SettingsSectionTitle(s.t('aiServerLabel')),
     Row(
       children: [
         Expanded(
@@ -252,21 +253,24 @@ class _SettingsPageState extends State<SettingsPage> {
     final profile = services.profile;
     final favorite = services.repository.courseById(profile.favoriteCourse);
     return [
-      _sectionTitle(s.t('profileTitle')),
-      _profileRow(s.t('nameLabel'), _orDash(profile.name)),
-      _profileRow(
+      SettingsSectionTitle(s.t('profileTitle')),
+      SettingsProfileRow(s.t('nameLabel'), _orDash(profile.name)),
+      SettingsProfileRow(
         s.t('experienceLabel'),
         profile.experience.isEmpty ? '—' : s.t(profile.experience),
       ),
-      _profileRow(
+      SettingsProfileRow(
         s.t('goalLabel'),
         profile.goal.isEmpty ? '—' : s.t(profile.goal),
       ),
-      _profileRow(
+      SettingsProfileRow(
         s.t('activeTrackSettings'),
         favorite?.name ?? s.t('track_${currentTrack(services).name}'),
       ),
-      _profileRow(s.t('quickTestLabel'), _placementLabel(services, profile)),
+      SettingsProfileRow(
+        s.t('quickTestLabel'),
+        _placementLabel(services, profile),
+      ),
     ];
   }
 
@@ -295,107 +299,4 @@ class _SettingsPageState extends State<SettingsPage> {
       style: TextStyle(fontSize: 11.5, color: desktopPalette(context).subtle),
     ),
   ];
-
-  Widget _aboutCard() {
-    final s = context.s;
-    final palette = desktopPalette(context);
-    return Card(
-      key: const ValueKey('settings-about'),
-      margin: EdgeInsets.zero,
-      color: palette.card,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: palette.cardBorder),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.info_outline_rounded, color: blue, size: 22),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    s.isArabic ? 'حول DevTrek' : 'About DevTrek',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  devTrekVersion,
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(fontSize: 12, color: palette.subtle),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              s.isArabic
-                  ? 'تعلّم لغة C والخوارزميات لطلاب علوم الحاسوب، بتجربة مصممة لسطح المكتب ومبنية باستخدام Flutter Desktop.'
-                  : 'Desktop-first C & Algorithms learning for computer science students, built with Flutter Desktop.',
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.6,
-                color: palette.subtle,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              s.isArabic
-                  ? 'شغّل كود C وPython محلياً. اتبع دراسة موجّهة عبر مستويات منظّمة، أو اختر التدريب الفردي من بنك التمارين.'
-                  : 'Run C/Python code locally. Follow guided study through structured levels, or choose individual practice from the exercise bank.',
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.6,
-                color: palette.subtle,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _sectionTitle(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Text(
-      text.toUpperCase(),
-      style: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.bold,
-        letterSpacing: 1,
-        color: desktopPalette(context).subtle,
-      ),
-    ),
-  );
-
-  Widget _profileRow(String label, String value) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 14,
-              color: desktopPalette(context).subtle,
-            ),
-          ),
-        ),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-          ),
-        ),
-      ],
-    ),
-  );
 }
